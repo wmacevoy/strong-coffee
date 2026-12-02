@@ -35,3 +35,21 @@ and `Mathlib.Order.SuccPred.Nat` (10).
     `strictMonoOn_Iic_of_lt_succ (n := last) step : StrictMonoOn ψ (Set.Iic last)` give every pair,
     with `ψ m := (v[m]?.getD 0#32).toNat`; in `step`, `simp only [Nat.succ_eq_succ, Nat.succ_eq_add_one]`
     turns `Order.succ m` into `m + 1`. Apply it as `h (show I ∈ Set.Iic last by simp; omega) (...) hIJ`.
+
+## Collections (core Lean)
+
+11. **A collection's laws are said of a view.** `view o : List _` is what it holds, in order; each
+    method's law says what it does to that list (`add`: `view o' = view o ++ [t]`; `serve`:
+    `view o = x :: rest → view o' = rest`). A bridge lemma, the invariant iff the list is
+    `Pairwise (· < ·)`, is used rather than unfolding the invariant.
+12. **A loop, by a lemma on its rounds.** For `D.m.loop1 fuel left me … i`, state what it returns
+    by `induction left` (with `me` and `i` in the `∀`), assuming `count - i < left`; conclude
+    `∃ me', … = some (.done (me', …)) ∧` what is true of `me'` in terms of `me` and `i`. In the
+    step, show `round1 … = some (.next (me1, i + 1#32))` and then
+    `simp only [D.m.loop1, hr, Option.bind_eq_bind, Option.bind_some]; exact ih_result`.
+13. **`simp` rewrites `(i - 1#32).toNat`** to `(4294967295 + i.toNat) % 4294967296`, after which
+    `Prooc.get_of_lt`/`set_of_lt` no longer match. Rewrite with them first:
+    `simp only [D.m, Prooc.get_of_lt _ h, Prooc.set_of_lt _ _ h']`, then `simp`.
+14. **List lemmas in core:** `List.ext_getElem`, `List.pairwise_iff_getElem`, `List.pairwise_cons`,
+    `List.pairwise_append`, `List.getElem_take`, `Vector.getElem_toList`, `Vector.getElem_set`.
+15. **A `let` is opaque to `omega`:** `have e : me1.count = me.count := rfl`, and `rw [e]`.
