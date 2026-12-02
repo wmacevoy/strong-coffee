@@ -105,7 +105,7 @@ for c in "$@"; do
             sha256sum "proofs/$c.proof.cpp" "gen/${c}ProofOwed.lean" "claims/${c}ProofClaims.lean"; (cd "$home" && sha256sum proofs.py proofs_reader.py model/forall.h)
             cat "build/${c}Proof.audit"
         } >> "build/$c.bundle"
-        echo "PROVED $c, as proofs/$c.proof.cpp says it: $(grep -c 'PROVE(' "proofs/$c.proof.cpp") PROVEs in $(grep -c '^PROOF(' "proofs/$c.proof.cpp") proofs, every round of every loop"
+        echo "PROVED $c, as proofs/$c.proof.cpp says it: $(grep -cE '(PROVE|HOLDS)\(' "proofs/$c.proof.cpp") PROVEs in $(grep -cE '^(PROOF|CLAIM)\(' "proofs/$c.proof.cpp") proofs, every round of every loop"
     fi
     before="$before $c:${cname:-$c}:${kind:-class}"
 done

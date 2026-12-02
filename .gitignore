@@ -3,3 +3,4 @@ build/
 .pixi/
 pixi.lock
 __pycache__/
+experiment/work/

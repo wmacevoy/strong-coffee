@@ -232,6 +232,9 @@ private:
 #ifndef PROOC_RUN
 /* A proof: a function nobody calls. */
 #define PROOF( name ) void proof_##name( void )
+/* The experiment's word for it (strong-coffee experiment-claims): a CLAIM is what a domain says holds,
+   read as a PROOF is. */
+#define CLAIM( name ) void proof_##name( void )
 
 /* What must be shown to hold here. (Were the proof ever run, a false one would end it.) */
 inline void PROVE( bool holds )
@@ -266,6 +269,10 @@ struct prooc_register
   void proof_##name( void ); \
   static prooc_register prooc_registered_##name( #name, proof_##name ); \
   void proof_##name( void )
+#define CLAIM( name ) \
+  void proof_##name( void ); \
+  static prooc_register prooc_registered_##name( #name, proof_##name ); \
+  void proof_##name( void )
 inline void prooc_prove( bool holds, const char* what, int line )
 {
   if ( !holds ) {
@@ -284,3 +291,7 @@ int main()
   return 0;
 }
 #endif
+
+
+/* HOLDS: the experiment's word for one statement of a CLAIM, read as PROVE is. */
+#define HOLDS( ... ) PROVE( __VA_ARGS__ )
