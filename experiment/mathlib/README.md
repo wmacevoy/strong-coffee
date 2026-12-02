@@ -59,3 +59,39 @@ counts a theorem only with no `sorry`; seen to say 3 of 3 on the hand proofs and
 - One run per condition: the numbers are one sample each, not a rate.
 - Credit's insert law and the Machine statements were not tried.
 - `nlinarith`/`positivity` (division and non-linear bounds): no statement here needed them.
+
+## Collections (Line: Orders at 64 places)
+
+At 64 places case splits give out, and the invariant is a loop. Done in two steps.
+
+**By hand** (`Spike/LineModel.lean`, `Spike/Line.lean`, core Lean, 2.4 s): the laws said of a view,
+`view o : List`, what it holds in order. `add`: `view o' = view o ++ [t]` or nothing changes;
+`serve`: from `view o = x :: rest`, it gives `x` and `view o' = rest`; sorted:
+`(view o).Pairwise (· < ·)`. One bridge lemma, the invariant's neighbours in order iff the view is
+`Pairwise`, and after it everything is `List`'s lemmas. Serve's loop is one lemma by induction on the
+rounds left. No count is ever split: 64 costs what 8 did. No Mathlib.
+
+**By the generator** (`tools/prover`, the copy here; the owner: "make the generator emit the view
+and bridge lemma"). The reader now takes an invariant of `if ( !( c ) ) return false;` statements,
+loops over neighbours, and a last `return c;`. A loop over neighbours must be exactly
+`for ( T i = 1; i < count; i++ ) if ( !( a[i - 1] < a[i] ) ) return false;` (or `<=`), of an array
+field of unsigned numbers and an unsigned count field, after `if ( !( count <= N ) ) return false;`
+with N the array's length; any other loop in an invariant is still refused (item 45 (f)). It is
+`Prooc.Sorted` in `Inv`, and the model has, for each such array, `view_a`, `length_view_a`,
+`getElem_view_a`, and the bridge `sorted_a_iff`, each a line on `Prooc`'s lemmas (proved once there,
+for any transitive order). `src/strong/line.h` is a domain now: `proofs: PASS`, Line's 9 statements
+proved from its laws, and model and C++ agree on 2001 lines, the invariant among them (so `Sorted`
+means what the C++ loop computes). The prover's tests pass, with four new refusals.
+
+**Haiku, on `add` and `serve` given the view and bridge** (one run each, checked here):
+
+| condition | closed | tokens | minutes | lines in file |
+|---|---|---|---|---|
+| D: hints 1–8 and 11–15 | 2 of 2 | 260k | 13.6 | 270 |
+| E: hints 1–8 | 2 of 2 | 167k | 8.2 | 251 |
+| by hand (`LineZ`) | 2 of 2 | | | 187 |
+
+Both closed both, with loop lemmas of their own by induction. The collection hints did not help in
+this one sample (E's run counts are low because it compiled scratch copies outside the checker:
+tokens and minutes are the fair measure). What made collections tractable is the view and the
+bridge, which the generator now gives, not the hints.
