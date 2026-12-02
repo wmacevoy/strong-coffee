@@ -4,3 +4,5 @@ build/
 pixi.lock
 __pycache__/
 experiment/work/
+experiment/mathlib/.lake/
+experiment/mathlib/Trial/.*.check.lean
