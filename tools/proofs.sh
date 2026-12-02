@@ -10,8 +10,9 @@
 # failure found, one line each: for finding the errors, not for passing.
 #
 # A domain D's files stand beside it under src/strong: D.from (which file; "function" if it is one),
-# D.claims.lean (the proof of what is owed), and, if there are any, D.proof.cpp (what is claimed of
-# it, as a test that cannot be run) and D.proof-claims.lean (the proof of those claims).
+# D.proof.lean (the proof of what is owed), and, if there are any, D.claims.cpp (what D claims, as
+# CLAIMs that cannot be run) and D.claims-proof.lean (the proof of those claims). The prover's own
+# directories keep its old names (claims/ for the Lean, proofs/ for the C++); only this maps them.
 #
 # tools/prover is a copy of the prover of strong-domain-driven-design, at a4de40f, where it is made
 # and tested.
@@ -28,7 +29,7 @@ export LEAN PYTHON
 CC=${CC:-cc}; CXX=${CXX:-c++}; export CC CXX
 
 # Each domain, in the order it is proved.
-ALL="Credit PodRack WaterTank Machine"
+ALL="Credit PodRack WaterTank Machine Line"
 EACH=; [ "$1" != --each ] || { EACH=1; shift; }
 DOMAINS=${*:-$ALL}
 mkdir -p build; FOUND=$PWD/build/found.txt; : > "$FOUND"
@@ -42,13 +43,13 @@ rm -rf "$W" && mkdir -p "$W/from" "$W/claims" "$W/proofs" "$W/subject"
 for d in $ALL; do
     at=$(dirname "$(find "$STRONG" -name "$d.from")")
     cp "$at/$d.from" "$W/from/$d"
-    [ ! -f "$at/$d.claims.lean" ] || cp "$at/$d.claims.lean" "$W/claims/${d}Claims.lean"
-    [ ! -f "$at/$d.proof.cpp" ] || cp "$at/$d.proof.cpp" "$W/proofs/$d.proof.cpp"
-    [ ! -f "$at/$d.proof-claims.lean" ] || cp "$at/$d.proof-claims.lean" "$W/claims/${d}ProofClaims.lean"
+    [ ! -f "$at/$d.proof.lean" ] || cp "$at/$d.proof.lean" "$W/claims/${d}Claims.lean"
+    [ ! -f "$at/$d.claims.cpp" ] || cp "$at/$d.claims.cpp" "$W/proofs/$d.proof.cpp"
+    [ ! -f "$at/$d.claims-proof.lean" ] || cp "$at/$d.claims-proof.lean" "$W/claims/${d}ProofClaims.lean"
 done
-tar -c --exclude='*.from' --exclude='*.lean' --exclude='*.proof.cpp' src | tar -x -C "$W/subject"
+tar -c --exclude='*.from' --exclude='*.lean' --exclude='*.claims.cpp' src | tar -x -C "$W/subject"
 SUBJECT=$W/subject; SUBJECT_COMMIT=$(git rev-parse HEAD 2>/dev/null || echo none); export SUBJECT SUBJECT_COMMIT
-PROVER=$PWD/tools/prover
+PROVER=${PROVER:-$PWD/tools/prover}
 
 # 1. compile
 for f in "$SUBJECT/$STRONG"/*.h; do

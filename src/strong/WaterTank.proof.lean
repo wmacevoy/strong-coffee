@@ -45,4 +45,35 @@ theorem owed : WaterTank.Owed :=
     draw_checked_safe, draw_checked_inv }
 
 end Claims
+
+/-! THE LAWS of WaterTank: what a domain that has one may know of it, over every value that keeps the
+invariant, said by what its methods give back and never by its fields. A user's proof rests on these
+and on nothing inside (STAGE.md). They are written here in Lean because a C++ CLAIM
+speaks only of a value made new; they are what a CLAIM over every value would be read as. -/
+namespace Laws
+theorem level (t : WaterTank) : ∃ l, WaterTank.getLevel_checked t = some (t, l) := ⟨t.level, rfl⟩
+
+theorem new : ∃ t, WaterTank.new = some t ∧ Inv t ∧ WaterTank.getLevel_checked t = some (t, 2000#32) :=
+  ⟨⟨2000#32⟩, rfl, by simp [Inv], rfl⟩
+
+theorem draw (t : WaterTank) (ml l : BitVec 32) : Inv t → WaterTank.getLevel_checked t = some (t, l) →
+    ∃ t' x, WaterTank.draw_checked t ml = some (t', x) ∧ Inv t' ∧
+      (ml ≤ l → WaterTank.getLevel_checked t' = some (t', l - ml)) := by
+  intro h e
+  simp [WaterTank.getLevel_checked] at e; subst e
+  simp only [Inv] at h
+  by_cases a : t.level < ml
+  · have : ¬ ml ≤ t.level := by bv_omega
+    simp [WaterTank.draw_checked, Inv, a, this, h]
+  · have : ml ≤ t.level := by bv_omega
+    simp [WaterTank.draw_checked, WaterTank.getLevel_checked, Inv, a, this]; bv_omega
+
+theorem fill (t : WaterTank) (ml : BitVec 32) : Inv t → ∃ t', WaterTank.fill_checked t ml = some (t', ()) ∧ Inv t' := by
+  intro h
+  simp only [Inv] at h
+  by_cases a : ml > 2000#32 - t.level
+  · simp [WaterTank.fill_checked, Inv, a]
+  · simp [WaterTank.fill_checked, Inv, a]; bv_omega
+end Laws
+
 end WaterTank

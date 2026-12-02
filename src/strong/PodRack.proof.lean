@@ -89,4 +89,58 @@ theorem owed : PodRack.Owed :=
     restock_checked_safe, restock_checked_inv }
 
 end Claims
+
+/-! THE LAWS of PodRack: what a domain that has one may know of it, over every value that keeps the
+invariant, said by what its methods give back and never by its fields. A user's proof rests on these
+and on nothing inside (STAGE.md). They are written here in Lean because a C++ CLAIM
+speaks only of a value made new; they are what a CLAIM over every value would be read as. -/
+namespace Laws
+
+theorem pods (r : PodRack) (s : BitVec 32) : ∃ n, PodRack.podsIn_checked r s = some (r, n) := by
+  simp only [PodRack.podsIn_checked]
+  split
+  · exact ⟨_, rfl⟩
+  · have hk : s.toNat < 4 := by bv_omega
+    simp [Prooc.get_of_lt, hk]
+
+theorem new : ∃ r, PodRack.new = some r ∧ Inv r ∧ ∀ s, s < 4#32 → PodRack.podsIn_checked r s = some (r, 10#32) := by
+  obtain ⟨r, hr⟩ := Option.isSome_iff_exists.mp (show PodRack.new.isSome by simp [PodRack.new, Prooc.set_of_lt])
+  refine ⟨r, hr, ?_, ?_⟩
+  · simp [PodRack.new, PodRack.raw, Prooc.set_of_lt] at hr; subst hr; simp [Inv]
+  intro s hs
+  simp [PodRack.new, PodRack.raw, Prooc.set_of_lt] at hr; subst hr
+  have hk : s = 0#32 ∨ s = 1#32 ∨ s = 2#32 ∨ s = 3#32 := by bv_omega
+  rcases hk with rfl | rfl | rfl | rfl <;> simp [PodRack.podsIn_checked, Prooc.get_of_lt] <;> decide
+
+theorem take (r : PodRack) (s : BitVec 32) : Inv r →
+    ∃ r' x, PodRack.take_checked r s = some (r', x) ∧ Inv r' ∧
+      ∀ n, PodRack.podsIn_checked r s = some (r, n) → n ≠ 0#32 → PodRack.podsIn_checked r' s = some (r', n - 1#32) := by
+  intro h
+  simp only [PodRack.take_checked, PodRack.podsIn_checked]
+  by_cases a : s ≥ 4#32
+  · simp [a, h]
+  · have hk : s.toNat < 4 := by bv_omega
+    by_cases z : r.count[s.toNat] = 0#32
+    · simp [a, hk, z, h, Prooc.get_of_lt]
+    · simp [a, hk, z, Prooc.get_of_lt, Prooc.set_of_lt]
+      generalize hn : s.toNat = k at hk z
+      have hcases : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 := by omega
+      simp only [Inv] at h ⊢
+      rcases hcases with rfl | rfl | rfl | rfl <;> simp at z ⊢ <;> bv_omega
+
+theorem restock (r : PodRack) (s p : BitVec 32) : Inv r → ∃ r' x, PodRack.restock_checked r s p = some (r', x) ∧ Inv r' := by
+  intro h
+  simp only [PodRack.restock_checked]
+  by_cases a : s ≥ 4#32
+  · simp [a, h]
+  · have hk : s.toNat < 4 := by bv_omega
+    by_cases f : p > 10#32 - r.count[s.toNat]
+    · simp [a, hk, f, h, Prooc.get_of_lt]
+    · simp [a, hk, f, Prooc.get_of_lt, Prooc.set_of_lt]
+      generalize hn : s.toNat = k at hk f
+      have hcases : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 := by omega
+      simp only [Inv] at h ⊢
+      rcases hcases with rfl | rfl | rfl | rfl <;> simp at f ⊢ <;> bv_omega
+end Laws
+
 end PodRack
