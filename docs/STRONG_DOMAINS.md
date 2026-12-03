@@ -229,7 +229,7 @@ more cost. Frama-C, VeriFast and CBMC prove C directly.
 
 The prover in `tools/prover` reads a small subset of C++ and refuses the rest, with the line.
 It proves each class and each function alone: no memory error, ending, and the invariant, for
-every input, with Lean checking each proof. A proof file is of a set: its own domain and every
+every input, with Lean checking each proof. A claims file is of a set: its own domain and every
 domain proved before it. It may make objects of their classes, call their methods (const ones
 handed numbers too) and call their functions, so what several domains do together is claimed
 and proved (`Machine.claims.cpp`: a machine just filled sells exactly when the credit covers the

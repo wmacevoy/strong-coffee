@@ -89,7 +89,8 @@ array. It refuses any other loop in an invariant.
 
 ## What a law cannot yet be
 
-From here on, `CLAIM( name ) { HOLDS( ... ); }` is the word for `PROOF`/`PROVE`. It speaks only of
+Until `6-parts` the C++ said `PROOF`/`PROVE` for what are claims. From here on they are
+`CLAIM( name ) { HOLDS( ... ); }`: a claim says what holds, and the Lean proves it. It speaks only of
 values the claim makes (`Credit c;`), not of every value that keeps the invariant. So the laws are
 written in Lean, by hand. To write them in C++, the prover would need two things:
 - to read `for ( Credit c : every<Credit>() )` as "every value with the invariant";
@@ -106,12 +107,14 @@ wraps to 0, and the law is false. It was restated as `i < n - 1`.
 | `D.proof.lean` | the Lean that proves what is owed, and the laws |
 | `D.claims-proof.lean` | the Lean that proves the claims |
 
-The prover's own directories keep their old names; `tools/proofs.sh` maps them.
+The prover's directories are the same: `proofs/` for the Lean and `claims/` for the C++. `tools/proofs.sh`
+only copies each file where the prover looks.
 
 ## What it rests on
 
 The same as `6-parts`, and one thing more: Lean's module system, which keeps a body sealed. That
 adds no new trust: it is the same Lean that checks the proofs.
 
-`tools/prover` is the prover at strong-domains's a4de40f, with the collection change
-that strong-domains took in as its item 45 (f).
+`tools/prover` is a copy of the prover of the project `strong-domains` (formerly
+strong-domain-driven-design), from its branch `strong/batch-1201-claims`. That branch has the
+collections (its item 45 (f)) and is not yet on that project's main.

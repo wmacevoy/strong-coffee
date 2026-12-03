@@ -121,6 +121,8 @@ Every line is safe, so nothing else can change `count`.
 
 ## 4. `4-errors`: for every input
 
+(`PROOF`/`PROVE` here; `CLAIM`/`HOLDS` from `7-claims`)
+
 ```cpp
 PROOF( a_drink_is_sold_exactly_when_it_is_paid_for_and_can_be_made )
 {
@@ -150,7 +152,7 @@ A failed proof says *where*. One input says *it's the code*: `make counterexampl
 
 ---
 
-## A proof of the set
+## A claim about the set
 
 ```cpp
 PROOF( a_full_machine_sells_whenever_the_credit_covers_the_price )
@@ -184,7 +186,7 @@ sh tools/proofs.sh     # proofs: PASS
 
 ```
 PROVED Credit: 10 statements
-PROVED Credit, as proofs/Credit.proof.cpp says it: every round of every loop
+PROVED Credit, as claims/Credit.claims.cpp says it: every round of every loop
 PROVED PodRack: 8 statements
 ...
 ```
@@ -347,7 +349,7 @@ draw_checked_inv : ∀ me ml me' r,
 Break the code on purpose: the tank's test off by one, `ml > 2001 - level`
 
 ```
-claims/WaterTankClaims.lean:29:47: error: omega could not prove the goal
+proofs/WaterTankProof.lean:29:47: error: omega could not prove the goal
 proofs: FAIL: WaterTank: a proof does not hold
 ```
 

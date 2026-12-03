@@ -49,7 +49,7 @@ read what it finds, change only what it found, and show the check now passes.
 | `1-unsafe` | `make test` | nothing: the tests pass | written as it often is: one file, globals, `int` |
 | `2-safe` | the sanitizers, and seeded random commands (`make safe`, new) | five errors no test had reached: three reads or writes outside an array, two signed overflows | unsigned numbers, every index tested, text written with its size; nothing else |
 | `3-domains` | the same 6000 random commands, fed to this machine and to `2-safe`'s | the same 6000 answers: no answer changed, the wrong ones included | each rule moved into a class of its own under `src/strong/`, its state private, its rule written as `invariant()`; the reading and printing left in `src/machine.cpp`, the edge |
-| `4-errors` | `sh tools/proofs.sh --each` (the prover copied in) | five failures; followed up, nine broken rules, each kept as one input in `tests/counterexamples.cpp` | the methods the edge calls renamed `_checked`; claims written (`*.proof.cpp`); no fix yet |
+| `4-errors` | `sh tools/proofs.sh --each` (the prover copied in) | five failures; followed up, nine broken rules, each kept as one input in `tests/counterexamples.cpp` | the methods the edge calls renamed `_checked`; claims written (`*.proof.cpp`, as they were named then); no fix yet |
 | `5-strong` | the same, after each fix | `proofs: PASS`, and each counterexample now holds | each error fixed in its domain |
 | `6-parts` | the same | that the rule spanning the domains (a sale takes a pod, a cup and the price) was in the edge, where no proof looks | a `Machine` that has the three as parts, and keeps that rule; proved |
 
@@ -112,7 +112,7 @@ Run the prover before writing any proof:
 
 ```sh
 sh tools/proofs.sh WaterTank
-# FAIL: WaterTank: a proof does not hold (claims/WaterTankClaims.lean)
+# FAIL: WaterTank: a proof does not hold (proofs/WaterTankProof.lean)
 ```
 
 It has worked out what must be proved, and written it into `build/proofs/gen/`:
@@ -136,7 +136,7 @@ Read these; never edit them. Then write `src/strong/WaterTank.proof.lean`, a the
 import WaterTankOwed
 
 namespace WaterTank
-namespace Claims
+namespace Proof
 
 theorem draw_checked_inv : ∀ (me : WaterTank) (ml : BitVec 32) (me' : WaterTank) (r : BitVec 8),
     Inv me → WaterTank.draw_checked me ml = some (me', r) → Inv me' := by
@@ -152,7 +152,7 @@ theorem owed : WaterTank.Owed :=
   { new_safe, new_inv, getLevel_checked_safe, getLevel_checked_same, fill_checked_safe, fill_checked_inv,
     draw_checked_safe, draw_checked_inv }
 
-end Claims
+end Proof
 end WaterTank
 ```
 
@@ -163,7 +163,7 @@ allowed: `sorry`, an axiom of your own, `native_decide` or `bv_decide`. The audi
 (`tools/prover/README.md`).
 
 Run it again: `PROVED WaterTank: 8 statements`. When a step fails, the Lean error is in
-`build/proofs/WaterTank.log`, with the line of the claims file.
+`build/proofs/WaterTank.log`, with the line of the proof file.
 
 ## Breaking it on purpose
 
@@ -171,9 +171,9 @@ A proof never seen failing has not been seen to work. Break the code and run it 
 tank's overflow test is off by one, `ml > 2001 - level`:
 
 ```
-claims/WaterTankClaims.lean:29:47: error: omega could not prove the goal:
+proofs/WaterTankProof.lean:29:47: error: omega could not prove the goal:
 ...
-proofs: FAIL: WaterTank: a proof does not hold (claims/WaterTankClaims.lean)
+proofs: FAIL: WaterTank: a proof does not hold (proofs/WaterTankProof.lean)
 ```
 
 Line 29 is `fill_checked_inv`: the proof that filling keeps the tank at 2000 ml or less. Then put
@@ -203,16 +203,16 @@ CLAIM( a_full_tank_stays_full )
 The prover first runs it with small bounds, as a test. A false claim usually stops there:
 
 ```
-false when run at small bounds: PROVE( tank.getLevel_checked() == 1999 ), line 17
+false when run at small bounds: HOLDS( tank.getLevel_checked() == 1999 ), line 17
 ```
 
-Then it writes what must be proved for every round to `build/proofs/gen/WaterTankProofOwed.lean`,
-and you prove it in `src/strong/WaterTank.claims-proof.lean`, the same way. The C++ of a proof file
+Then it writes what must be proved for every round to `build/proofs/gen/WaterTankClaimsOwed.lean`,
+and you prove it in `src/strong/WaterTank.claims-proof.lean`, the same way. The C++ of a claims file
 is plain on purpose. A local made from a method's answer (`uint32_t paid = m.getBalance_checked();`)
 is refused, so to compare before and after, make two objects and give them the same inputs
 (`Machine.claims.cpp`).
 
-A proof file is of a set: its own domain and every domain proved before it in the same run. So it
+A claims file is of a set: its own domain and every domain proved before it in the same run. So it
 may claim what several domains do together.
 
 ## Writing laws: what a user may know
