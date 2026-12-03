@@ -4,7 +4,7 @@ In `6-parts` the machine was proved, but its proof read inside its parts. It unf
 `Credit.pay`, `PodRack.take` and `WaterTank.draw`, line by line. If a part changes how it keeps
 its state, the machine's proof breaks, even though nothing the machine relies on has changed.
 
-Here each domain is used only through its **interface**: its ABI and its claims.
+Here each domain is used only through its **interface**: its vocabulary, its ABI and its claims.
 
 ```sh
 make test                  # PASS: the machine says what it said on 6-parts
@@ -12,9 +12,12 @@ sh tools/proofs.sh         # proofs: PASS (every domain)
 sh tools/sealed.sh         # sealed: PASS (the same proofs, each domain's inside sealed by Lean)
 ```
 
-## A domain is its ABI and its claims
+## A domain is its vocabulary, its ABI and its claims
 
-- **The ABI** is what the C++ declares: each public method, what it takes and what it gives back.
+That is a **Claim-Boundary Domain**, "domain" for short.
+
+- **The vocabulary** is the few words the claims use, each with one meaning: *balance*, *price*, *change*.
+- **The ABI**, its boundary, is what the C++ declares: each public method, what it takes and what it gives back.
 - **The claims** say what holds. They speak only through the ABI, never of a field:
   - the **invariant**, true of every value between calls (`invariant()`);
   - a **law**, between methods, over every value that keeps the invariant. For example: after

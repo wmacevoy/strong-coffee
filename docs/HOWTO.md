@@ -59,7 +59,11 @@ test. Then the code is wrong, and the test says so to someone who never runs Lea
 
 ## Writing a domain
 
-A domain is a class under `src/strong/`, in namespace `Strong`:
+Start with the words: the few the claims will use, each with one meaning. If they will not settle, the
+boundary is probably in the wrong place. Then the boundary, then the claims. (That is a
+**Claim-Boundary Domain**, "domain" for short.)
+
+Here a domain is a class under `src/strong/`, in namespace `Strong`:
 
 ```cpp
 class WaterTank

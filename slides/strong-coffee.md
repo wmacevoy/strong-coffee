@@ -23,7 +23,21 @@ each domain is isolated, reasoned about alone, and its invariants are proved for
 
 ---
 
+## What a domain is
+
+A **Claim-Boundary Domain**, "domain" for short:
+
+- **Vocabulary**: a few precise words (*balance*, *price*, *change*)
+- **Boundary**: its ABI, the only way in
+- **Claims**: what holds, in those words, about that boundary
+
+Finding the domains structures the solution.
+
+---
+
 ## What "strong" means
+
+A domain is **strong** when its claims are proved. That rests on:
 
 - **Isolation**: what is true of a domain follows from its own text
 - **Simplified reasoning**: that text is all a reader must hold
@@ -198,12 +212,13 @@ the machine proved from their proofs. One home for the rule between them.
 
 ---
 
-## 7. `7-claims`: a domain is its ABI and its claims
+## 7. `7-claims`: a domain is its words, its ABI and its claims
 
 On `6-parts` the machine's proof **unfolded its parts**: change how Credit keeps its
 balance, and Machine's proof breaks, though nothing it relies on changed.
 
-- **ABI**: each public method, what it takes and gives back
+- **vocabulary**: the words the claims use (*balance*, *price*, *change*)
+- **ABI**, the boundary: each public method, what it takes and gives back
 - **claims**: what holds, said through the ABI, **never a field**
   - the invariant: true between calls
   - **laws**: between methods, for every value that keeps the invariant

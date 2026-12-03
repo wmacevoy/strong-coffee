@@ -7,6 +7,9 @@ machine for every input. Then the rules that span the domains are proved too, in
 has them as **parts**. Last, each domain is used only through its **claims**: its ABI and what it
 says holds, with its inside sealed.
 
+"Domain" here means a **Claim-Boundary Domain**: a small precise vocabulary, a boundary (its ABI), and
+claims in that vocabulary about that boundary. A **strong domain** is one whose claims are proved.
+
 | Branch | The machine is | What moves it on |
 | ------ | -------------- | ---------------- |
 | `1-unsafe` | unsafe, messy and wrong; its tests pass | |

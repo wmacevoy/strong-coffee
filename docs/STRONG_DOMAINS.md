@@ -1,6 +1,6 @@
 # Strong domains
 
-*A draft. The example throughout is this repository's coffee machine; its six branches are the
+*A draft. The example throughout is this repository's coffee machine; its seven branches are the
 lesson this document explains.*
 
 ## Safe ⇒ Strong
@@ -37,6 +37,11 @@ without isolation must reason about the whole program.
 
 ## A domain
 
+"Domain" means a **Claim-Boundary Domain**: a small precise vocabulary, a boundary, and claims in that
+vocabulary about that boundary. Finding the domains is reasoning about the problem (whose words these
+are, where a meaning changes, what must hold), and it structures the solution; a domain is what that
+reasoning produces. A domain is **strong** when its claims are proved.
+
 A strong domain is a set of classes, functions and state (fields, thread-locals, retained
 contexts) that alone guards that state. The simplest is one class or one function. Its
 **implementation** is the inside; its **ABI** is the boundary, the only way in. What is always
@@ -52,11 +57,13 @@ The coffee machine has four domains: `Credit`, `PodRack` and `WaterTank`, each o
 the other three as parts.)
 The rest, `src/machine.cpp`, is the **edge**: it reads commands, asks the domains, and prints.
 
-## A domain's interface: its ABI and its claims
+## A domain's interface: its vocabulary, its ABI and its claims
 
-What a user of a domain may know of it is two things, and nothing of its inside:
+What a user of a domain may know of it is three things, and nothing of its inside:
 
-- **the ABI**: each public method, what it takes and what it gives back;
+- **the vocabulary**: the few words its claims use, each with one meaning. `Credit`'s are *balance*
+  (the money put in and not yet spent), *price* and *change* (what is given back);
+- **the ABI**, its boundary: each public method, what it takes and what it gives back;
 - **the claims**: what holds, said only through the ABI, never of a field. The **invariant** is
   true of every value between calls. A **law** links methods, over every value that keeps the
   invariant: after `pay( p )`, `getBalance` gives 0 if `p` was at most the balance.
