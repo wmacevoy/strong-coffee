@@ -31,10 +31,10 @@ Every domain is:
 - **simple to reason about**: each is read alone. `podrack.h` is 52 lines, and those 52
   lines are all there is to know about the pods.
 - **proved**: for every input, from every state its invariant allows, no method commits a memory
-  error, every method ends, and every method keeps the invariant. Its claims (`*.proof.cpp`) are
+  error, every method ends, and every method keeps the invariant. Its claims (`*.claims.cpp`) are
   proved too. Lean checks each proof, and the audit trusts it for nothing. And what they do
-  together: `vend_checked.proof.cpp` proves that a machine just filled sells any drink the credit
-  covers, from any slot, a claim of the four domains at once.
+  together: `vend_checked.claims.cpp` claims that a machine just filled sells any drink the credit
+  covers, from any slot, a claim of the four domains at once, and it is proved.
 
 ## What it rests on
 

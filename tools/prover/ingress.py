@@ -15,7 +15,11 @@ line of every .h, .hpp, .cc and .cpp under SUBJECT is code that is not proved.
 And code that is not proved calls what is proved by a name that ends `_checked`, and by no other,
 even where nothing can fail: so every place the two meet is found by that word. It refuses, in code
 that is not proved, a call of a proved function by another name, and `NAME.method(` or
-`NAME->method(` by another name where NAME was declared there with a proved class's type.
+`NAME->method(` by another name where NAME was declared there with a proved class's type: from
+where it is declared to the end of its block, for a name declared in a function; in all the file,
+for a member, a parameter, or a name at a namespace's scope. A file that says what a proved class's
+name is itself (its own typedef or class of that name, naming nothing proved) means the proved one
+only by `::NAME`.
 
 It reads words, not meanings (SE1/U4, chosen): in code that is not proved it refuses
   - making a value of a type whose constructor says `pre`, by that type's name or a name for it;
@@ -69,6 +73,38 @@ for c in sys.argv[1:]:
 texts = {}
 for rel in proved:
     texts[rel] = plain(open(os.path.join(SUBJECT, rel), encoding="utf-8", errors="replace").read()).split("\n")
+
+
+def namespaces_at(text, at):
+    """The namespaces open at offset AT of TEXT, outermost first (`namespace A::B {` is two)."""
+    open_, depth = [], 0
+    for m in re.finditer(r"\bnamespace\s+([\w:]+)\s*\{|\{|\}", text[:at]):
+        if m.group(1):
+            open_.append((depth, m.group(1).split("::")))
+            depth += 1
+        elif m.group(0) == "{":
+            depth += 1
+        else:
+            depth -= 1
+            while open_ and open_[-1][0] >= depth:
+                open_.pop()
+    return [n for _, names in open_ for n in names]
+
+
+ns_of = {}          # a proved class: the namespaces it stands in
+for rel, spans in proved.items():
+    whole = "\n".join(texts[rel])
+    for first, _, c in spans:
+        ns_of[c] = namespaces_at(whole, len("\n".join(texts[rel][:first - 1])))
+# A using-directive in a header reaches every file that includes it: where one names a proved
+# class's namespace, every file is taken to see it (refusing more, never less).
+leaked = set()
+for root, _, files in os.walk(SUBJECT):
+    for f in files:
+        if f.endswith((".h", ".hpp")):
+            for m in re.finditer(r"\busing\s+namespace\s+([\w:]+)\s*;",
+                                 plain(open(os.path.join(root, f), encoding="utf-8", errors="replace").read())):
+                leaked.add(m.group(1).split("::")[-1])
 
 made, called = set(), {}       # types whose constructor says pre; methods that say pre: name -> class
 for rel, spans in proved.items():
@@ -154,6 +190,68 @@ while more:
             types.add(name)
             more = True
 
+def block_of(text, at):
+    """Where a name declared at AT is in scope, as (first, last) offsets: to the end of its block if
+    that block is a function's body or a statement within one; otherwise the whole file (a member,
+    a parameter, a name at a namespace's scope), which refuses more and never less."""
+    depth, i, opens = 0, at, []
+    while i > 0:                    # the braces that enclose AT, innermost first
+        i -= 1
+        if text[i] == "}":
+            depth += 1
+        elif text[i] == "{":
+            if depth:
+                depth -= 1
+            else:
+                opens.append(i)
+    def statement(o):               # a function's body, a lambda's, or a statement's: what comes before `{`
+        before = re.sub(r"(?:\s|\bconst\b|\bnoexcept\b|\boverride\b|\bfinal\b|\bmutable\b)+$", "", text[:o])
+        return before.endswith((")", "]")) or re.search(r"\b(?:else|do|try)$", before) is not None
+    inside = False
+    for o in reversed(opens):       # outermost first: a statement block is one inside a function
+        if statement(o):
+            inside = True
+        elif not (inside and re.search(r"[;{}]$", text[:o].rstrip())):
+            inside = False
+    if not opens or not inside:
+        return 0, len(text)
+    o, depth = opens[0], 0
+    for j in range(o, len(text)):
+        if text[j] == "{":
+            depth += 1
+        elif text[j] == "}":
+            depth -= 1
+            if not depth:
+                return at, j
+    return at, len(text)
+
+
+def proved_name(t, text, proved_types):
+    """How T, a proved class or a name for it, is written in TEXT: by its name, or only as `::T`
+    where the file says what T is itself, as a type that names nothing proved (a typedef of its own,
+    a class of its own of the same name)."""
+    for m in re.finditer(r"typedef\b[^;]*\b%s\s*;|using\s+%s\s*=[^;]*;|\b(?:class|struct|union)\s+%s\b\s*(?:final\s*)?[:{]"
+                         % ((re.escape(t),) * 3), text):
+        said = m.group(0)
+        said = said[:said.rfind(t)] + said[said.rfind(t) + len(t):] if said.startswith("typedef") else said.split("=", 1)[-1] if said.startswith("using") else ""
+        if not any(re.search(r"\b%s\b" % re.escape(u), said) for u in proved_types):
+            return r"::\s*%s\b" % re.escape(t)
+    # A proved class in a namespace is meant by its bare name only where that namespace is seen: the
+    # file opens it, says `using namespace` of it or `using ...::T`, or a header says so to every
+    # file. Elsewhere a T is another class of that name, and the proved one is only `NS::T`. (Read
+    # as words: a file that opens the namespace anywhere is taken to see it everywhere.)
+    ns = ns_of.get(t)
+    if ns:
+        last = re.escape(ns[-1])
+        seen = (ns[-1] in leaked
+                or re.search(r"\bnamespace\s+(?:[\w:]*::)?%s\s*\{" % last, text)
+                or re.search(r"\busing\s+namespace\s+(?:[\w:]*::)?%s\s*;" % last, text)
+                or re.search(r"\busing\s+[\w:]*::\s*%s\s*;" % re.escape(t), text))
+        if not seen:
+            return r"\b%s\s*::\s*%s\b" % (last, re.escape(t))
+    return r"\b%s\b" % re.escape(t)
+
+
 ok = []
 if os.path.exists(os.path.join(DOMAIN, "ingress-ok")):
     ok = [x.strip() for x in open(os.path.join(DOMAIN, "ingress-ok")) if x.strip() and not x.startswith("#")]
@@ -176,7 +274,7 @@ for root, _, files in sorted(os.walk(SUBJECT)):
                     weak.append("%s:%d: %s" % (rel, i + 1, raw[i].strip()))
         found = []
         for t in made:
-            for m in re.finditer(r"\b%s\b\s*(?:<[^;{}()]*>)?\s*(?:\w+\s*)?[({]" % re.escape(t), text):
+            for m in re.finditer(r"%s\s*(?:<[^;{}()]*>)?\s*(?:\w+\s*)?[({]" % proved_name(t, text, types | made), text):
                 found.append((m.start(), "makes a %s, whose constructor expects something of its caller" % t))
         for name, c in called.items():
             for m in re.finditer(r"(?:\.|->)\s*%s\s*\(" % re.escape(name), text):
@@ -185,11 +283,14 @@ for root, _, files in sorted(os.walk(SUBJECT)):
             if not fn.endswith("_checked"):
                 for m in re.finditer(r"\b%s\s*\(" % re.escape(fn), text):
                     found.append((m.start(), "calls %s, which is proved, by a name that is not `_checked`" % fn))
-        held = set()
+        held = {}                   # a name declared with a proved type: where it is in scope
         for t in types:
-            held |= set(re.findall(r"\b%s\b(?:\s*<[^;{}()]*>)?\s*[&*]?\s*(\w+)\s*(?=[;,)({=])" % re.escape(t), text))
-        for name in held:
+            for d in re.finditer(r"%s(?:\s*<[^;{}()]*>)?\s*[&*]?\s*(\w+)\s*(?=[;,)({=:])" % proved_name(t, text, types), text):
+                held.setdefault(d.group(1), []).append(block_of(text, d.start(1)))
+        for name, spans in held.items():
             for m in re.finditer(r"\b%s\s*(?:\.|->)\s*(\w+)\s*\(" % re.escape(name), text):
+                if not any(first <= m.start() <= last for first, last in spans):
+                    continue
                 if not m.group(1).endswith("_checked"):
                     found.append((m.start(), "calls %s on %s, which is of a proved class, and not by a `_checked` name" % (m.group(1), name)))
         for at, why in sorted(found):

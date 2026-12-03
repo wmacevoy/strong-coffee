@@ -4,11 +4,11 @@ of Clang and refuses nothing: what it is given was read, and checked, by reader.
 
 import re
 
-from cxx import (Byte, Call, Cmp, Compl, Conv, Div, Elem, Lit, LNot, Logic, Name, NonZero,  # noqa: F401
-                 OtherCall, Paren, Bin, Shift, Size, Truth, Value,
-                 Block, Break, CallStmt, Compound, Continue, Decl, ForLoop, Ite, Memset, ObjDecl, Ret,
-                 Seq, Set, Skip, Step, ViewDecl, WhileLoop, walk)
-from cxxtypes import GenT, binders, convert, lean_name, result_type
+from cxx import (Byte, Call, Cmp, Compl, Conv, Count, Div, Elem, Lit, LNot, Logic, Name, NonZero,  # noqa: F401
+                 OtherCall, Made, FieldDo, Paren, Bin, SignedBin, Shift, Size, Truth, Value,
+                 Block, Break, CallStmt, Compound, Continue, Decl, ForLoop, Ite, Fill, Memcpy, Memset, ObjDecl, OutCall, OutDo, Ret, walk,
+                 Seq, Set, Skip, Sorted, Step, Sub, Bswap, Gives, Throw, End, ViewDecl, WhileLoop, walk)
+from cxxtypes import OPTIONS, ClassT, GenT, binders, convert, lean_name, result_type
 
 
 class Writer:
@@ -19,6 +19,7 @@ class Writer:
         self.k = klass
         self.in_ctor = in_ctor
         self.plain = plain          # the invariant: a condition on the fields, which cannot fail
+        self.guards = None          # in the invariant, writing a comparison that counts: its counts' ranges
         self.m = method
         self.scope = [(n, t.lean()) for n, t in method.params] if method else []   # locals a loop carries
         self.loops = []             # the loops we are inside: (tuple text, increment or None)
@@ -64,10 +65,29 @@ class Writer:
             if self.plain:
                 return "me.%s[%d]" % (lean_name(e.field), e.lit)
             return "(← Prooc.get me.%s %s)" % (lean_name(e.field), self.index(e))
+        if isinstance(e, Count) and self.guards is not None:     # plain: its range, a condition beside it
+            n = next(f.count for f in self.k.fields if f.name == e.field)
+            lo, hi = self.nat(e.lo), self.nat(e.hi)
+            if not (isinstance(e.lo, Lit) and isinstance(e.hi, Lit) and e.lo.value <= e.hi.value):
+                self.guards.append("%s ≤ %s" % (lo, hi))
+            if not (isinstance(e.hi, Lit) and e.hi.value <= n):
+                self.guards.append("%s ≤ %d" % (hi, n))
+            return "(BitVec.ofNat %d (Prooc.counted me.%s %s %s %s))" % (e.width, lean_name(e.field), lo, hi, self.expr(e.value))
+        if isinstance(e, Count):    # none unless the range is within the array
+            return "(← Prooc.count me.%s %s %s %s)" % (lean_name(e.field), self.nat(e.lo), self.nat(e.hi), self.expr(e.value))
         if isinstance(e, OtherCall):
             m = e.method
             return "((← %s.%s%s%s %s%s)).2" % (e.klass.k.name, lean_name(m.name), e.klass.ga, " ‹FUEL›" if m.fuel else "",
-                                              lean_name(e.obj), "".join(" " + self.expr(a) for a in e.args))
+                                              ("me." if e.field else "") + lean_name(e.obj), "".join(" " + self.expr(a) for a in e.args))
+        if isinstance(e, Bswap):
+            return "(Prooc.bswap %s)" % self.expr(e.e)
+        if isinstance(e, Sub):      # part of a view, or of an array, handed on: none unless it is within
+            at = "(%s).toNat" % self.expr(e.j) if e.j is not None else "0"
+            if e.field is not None:
+                return "(← Prooc.Bytes.ofArray me.%s %s (%s).toNat)" % (lean_name(e.field), at, self.expr(e.n))
+            return "(← Prooc.Bytes.sub %s %s (%s).toNat)" % (lean_name(e.view), at, self.expr(e.n))
+        if isinstance(e, Made):
+            return "(← %s.%s%s%s)" % (e.klass.k.name, e.ctor.name, e.klass.ga, "".join(" " + self.expr(a) for a in e.args))
         if isinstance(e, Call):
             return "((← %s)).2" % self.call(e)
         if isinstance(e, Value):
@@ -82,9 +102,17 @@ class Writer:
             return "(← Prooc.%s %s (%s).toNat)" % ("shl" if e.op == "<<" else "shr", self.expr(e.a), self.expr(e.b))
         if isinstance(e, Bin):
             return "(%s %s %s)" % (self.expr(e.a), {"&": "&&&", "|": "|||", "^": "^^^"}.get(e.op, e.op), self.expr(e.b))
+        if isinstance(e, SignedBin):
+            return "(← Prooc.%s %s %s)" % ("sadd" if e.op == "+" else "ssub", self.expr(e.a), self.expr(e.b))
+        if isinstance(e, OutCall):
+            return "«outside»"        # its answer, taken before the statement it stands in (hoist)
         if isinstance(e, Compl):
             return "(~~~%s)" % self.expr(e.e)
         raise TypeError("not an expression of the tree: %r" % (e,))
+
+    def nat(self, e):
+        """A number as a Nat: a literal as it is written, else its value."""
+        return str(e.value) if isinstance(e, Lit) else "(%s).toNat" % self.expr(e)
 
     def index(self, e):
         """An element's index, as a Nat."""
@@ -110,6 +138,9 @@ class Writer:
             if c.op == "&&":
                 return "(do if (← %s) then %s else pure false)" % (x, y), False
             return "(do if (← %s) then pure true else %s)" % (x, y), False
+        if isinstance(c, Sorted):
+            return "(Prooc.Sorted (· %s ·) me.%s me.%s.toNat)" % ("<" if c.op == "<" else "≤", lean_name(c.field),
+                                                                  lean_name(c.count)), True
         if isinstance(c, Cmp):
             x, y = self.expr(c.a), self.expr(c.b)
             if c.op == "==":
@@ -123,6 +154,29 @@ class Writer:
             return self.leaf("(%s %s %s)" % (x, {"<": "<", "<=": "≤", ">": ">", ">=": "≥"}[c.op], y))
         raise TypeError("not a condition of the tree: %r" % (c,))
 
+    def inv_cond(self, c):
+        """The invariant's condition, as cond writes it, but a comparison that counts, in a chain of
+        && and || from the top, is pure: the count is a number, and that its range is within the
+        array is one more condition beside it. That says what the Option form says, there (out of
+        range, the comparison is false either way, and no ! is above it to make that true), and a
+        proof need not take it apart."""
+        if isinstance(c, Logic):
+            (x, px), (y, py) = self.inv_cond(c.a), self.inv_cond(c.b)
+            if px and py:
+                return "(%s %s %s)" % (x, "∧" if c.op == "&&" else "∨", y), True
+            x = "(pure (decide %s))" % x if px else x
+            y = "(pure (decide %s))" % y if py else y
+            if c.op == "&&":
+                return "(do if (← %s) then %s else pure false)" % (x, y), False
+            return "(do if (← %s) then pure true else %s)" % (x, y), False
+        if isinstance(c, Cmp) and any(isinstance(x, Count) for x in walk(c)):
+            self.guards = []
+            text, pure = self.cond(c)
+            guards, self.guards = self.guards, None
+            if pure:
+                return "(%s)" % " ∧ ".join(guards + [text]) if guards else text, True
+        return self.cond(c)
+
     def leaf(self, prop):
         if "←" in prop:
             return "(do pure (decide %s))" % prop, False
@@ -134,7 +188,9 @@ class Writer:
             return "if %s%s then" % ("¬ " if negate else "", text)
         return "if %s(← %s) then" % ("!" if negate else "", text)
 
-    def say_return(self, value):
+    def say_return(self, value, outcome=None):
+        if self.m.throws or self.m.ends:        # what it gives back is a Prooc.Outcome
+            value = "." + outcome if outcome else "(.gave %s)" % value
         return "return .ret (me, %s)" % value if self.loops else "return (me, %s)" % value
 
     def changed_in(self, nodes):
@@ -149,7 +205,8 @@ class Writer:
                         names.add(x.target.x)
                     else:
                         me = True
-                elif isinstance(x, Memset) or (isinstance(x, Call) and not x.method.const):
+                elif isinstance(x, (Memset, Memcpy, Fill, FieldDo)) or (isinstance(x, Call) and not x.method.const) or \
+                        (isinstance(x, OutCall) and OPTIONS["outside"][x.name]["writes"]):
                     me = True
         return me, names
 
@@ -158,7 +215,7 @@ class Writer:
         of it but its end. Small functions are what can be reasoned about: one large one cannot."""
         if self.in_ctor or getattr(self.k, "generic", None) or not isinstance(b, Block) or len(b.stmts) < 2:
             return False
-        return not any(isinstance(x, (Break, Continue, Ret)) for x in walk(b))
+        return not any(isinstance(x, (Break, Continue, Ret, Throw, End)) for x in walk(b))
 
     def outline(self, b, depth, out):
         pad = "  " * depth
@@ -248,8 +305,59 @@ class Writer:
 
     # ---- statements
 
+    def term(self, call, t):
+        """A number the contract says (a literal, a parameter, or PARAM-LIT, PARAM+LIT), as an Int,
+        of the call's arguments."""
+        m = re.match(r"^(-?\d+)$|^(\w+)(?:([+-])(\d+))?$", t)
+        if m is None:
+            raise TypeError("a number in a contract that is not a literal, a parameter, or PARAM-LIT: %s" % t)
+        if m.group(1) is not None:
+            return "(%s : Int)" % m.group(1)
+        given = {p: v for p, kind, v in call.args if kind == "int"}
+        e, signed = given[m.group(2)]
+        base = "(%s).toInt" % self.expr(e) if signed else "((%s).toNat : Int)" % self.expr(e)
+        return "(%s %s %s)" % (base, m.group(3), m.group(4)) if m.group(3) else base
+
+    def hoist(self, nodes, pad, out):
+        """A call of a function outside the program in these: taken first, as C++ takes it before the
+        comparison or assignment it stands in. `none` where what it is handed breaks its contract;
+        then what it writes, and its answer, are the world's."""
+        calls = [x for top in nodes if top is not None for x in walk(top) if isinstance(x, OutCall)]
+        for call in calls:
+            contract = OPTIONS["outside"][call.name]
+            sizes = {}
+            for p, kind, place in call.args:
+                if kind in ("read", "write"):
+                    field, view, k = place
+                    size = "(%d : Int)" % self.k.field[field].count if field else "((Prooc.Bytes.size %s).toNat : Int)" % lean_name(view)
+                    off = "((%s).toNat : Int)" % self.expr(k) if k is not None else "(0 : Int)"
+                    sizes[p] = (field, off, size)
+            ok = []
+            for p, count in contract["reads"] + contract["writes"]:
+                field, off, size = sizes[p]
+                n = self.term(call, count)
+                ok.append("0 ≤ %s ∧ %s + %s ≤ %s" % (n, off, n, size))
+            width, signed = call.result if call.result else (8, False)
+            if call.result is None:
+                answer = "()"
+            elif contract["gives"]:
+                answer = "(Prooc.pick %d %s %s (world 0))" % (width, self.term(call, contract["gives"][0]), self.term(call, contract["gives"][1]))
+            else:
+                answer = "((world 0).setWidth %d)" % width
+            out.append("%slet «outside» ← Prooc.outside (%s) %s" % (pad, " ∧ ".join("(%s)" % x for x in ok) or "True", answer))
+            for p, count in contract["writes"]:
+                field, off, size = sizes[p]
+                out.append("%sme := { me with %s := Prooc.scribble me.%s (%s).toNat (%s).toNat world }"
+                           % (pad, lean_name(field), lean_name(field), off, self.term(call, count)))
+
     def stmts(self, s, depth, out):
         pad = "  " * depth
+        if isinstance(s, (Decl, Set, Compound, Ret, OutDo)):
+            self.hoist([getattr(s, "value", None), getattr(s, "call", None)], pad, out)
+        elif isinstance(s, Ite):
+            self.hoist([s.c], pad, out)
+        elif isinstance(s, End) and s.c is not None:
+            self.hoist([s.c], pad, out)
         if isinstance(s, Block):
             n = len(out)
             for x in s.stmts:
@@ -259,13 +367,38 @@ class Writer:
         elif isinstance(s, Seq):
             for x in s.stmts:
                 self.stmts(x, depth, out)
-        elif isinstance(s, (Skip, ViewDecl)):
+        elif isinstance(s, (Skip, ViewDecl, OutDo)):
             pass
+        elif isinstance(s, Gives):      # a value given back, not read: that the bytes it is made of are there
+            for f, view, j, n in s.spans:
+                at = "(%s).toNat" % self.expr(j) if j is not None else "0"
+                out.append("%slet _ ← %s" % (pad, "Prooc.span me.%s %s (%s).toNat" % (lean_name(f), at, self.expr(n)) if f is not None else
+                                         "Prooc.Bytes.sub %s %s (%s).toNat" % (lean_name(view), at, self.expr(n))))
+            if not s.spans:
+                out.append(pad + "pure ()")
         elif isinstance(s, Step):
             self.assign(s.target, "(%s %s 1#%d)" % (self.expr(s.target), s.op[0], s.width), pad, out)
         elif isinstance(s, Compound):
             lean = {"+=": "+", "-=": "-", "*=": "*", "&=": "&&&", "|=": "|||", "^=": "^^^"}[s.op]
             self.assign(s.target, "(%s %s %s)" % (self.expr(s.target), lean, self.expr(s.value)), pad, out)
+        elif isinstance(s, Memcpy):
+            k = "(%s).toNat" % self.expr(s.k) if s.k is not None else "0"
+            j = "(%s).toNat" % self.expr(s.j) if s.j is not None else "0"
+            how = "copyOwn" if s.src_field or s.src_obj or s.src_num else "copyIn"
+            what = ("%s.%s" % (lean_name(s.src_obj[0]), lean_name(s.src_obj[1])) if s.src_obj else
+                    "(Prooc.bytesOf %s)" % lean_name(s.src_num[0]) if s.src_num else
+                    "me.%s" % lean_name(s.src_field) if s.src_field else lean_name(s.src_view))
+            if s.dst_num:       # into a number's bytes: it becomes the number they are
+                x, w = s.dst_num
+                out.append("%s%s := Prooc.ofBytes %d (← Prooc.%s (Prooc.bytesOf %s) %s %s %s (%s).toNat)"
+                           % (pad, lean_name(x), w, how, lean_name(x), k, what, j, self.expr(s.n)))
+            else:
+                out.append("%sme := { me with %s := (← Prooc.%s me.%s %s %s %s (%s).toNat) }"
+                           % (pad, lean_name(s.field), how, lean_name(s.field), k, what, j, self.expr(s.n)))
+        elif isinstance(s, Fill):
+            k = "(%s).toNat" % self.expr(s.k) if s.k is not None else "0"
+            out.append("%sme := { me with %s := (← Prooc.fill me.%s %s %d#8 (%s).toNat) }"
+                       % (pad, lean_name(s.field), lean_name(s.field), k, s.byte, self.expr(s.n)))
         elif isinstance(s, Memset):
             f = self.k.field[s.field]
             value = sum(s.byte << (8 * i) for i in range(f.type.width // 8))
@@ -273,9 +406,16 @@ class Writer:
         elif isinstance(s, CallStmt):
             call = self.call(s.call)
             out.append("%sme := (← %s).1" % (pad, call) if not s.call.method.const else "%slet _ ← %s" % (pad, call))
+        elif isinstance(s, FieldDo):        # the part becomes what its method leaves it
+            out.append("%sme := { me with %s := (← %s.%s%s%s me.%s%s).1 }"
+                       % (pad, lean_name(s.field), s.klass.k.name, lean_name(s.method.name), s.klass.ga,
+                          " ‹FUEL›" if s.method.fuel else "", lean_name(s.field), "".join(" " + self.expr(a) for a in s.args)))
         elif isinstance(s, ObjDecl):
-            out.append("%slet %s ← %s.new%s%s" % (pad, lean_name(s.x), s.klass.k.name, s.klass.ga,
-                                                  "".join(" " + self.expr(a) for a in s.args)))
+            made = "%s.%s%s%s" % (s.klass.k.name, s.ctor.name, s.klass.ga, "".join(" " + self.expr(a) for a in s.args))
+            if s.ctor.throws:       # what it throws, this throws: it is not caught
+                out.append("%slet .gave %s ← %s | %s" % (pad, lean_name(s.x), made, self.say_return(None, "thrown")))
+            else:
+                out.append("%slet %s ← %s" % (pad, lean_name(s.x), made))
         elif isinstance(s, Decl):
             value = self.expr(s.value)
             self.scope.append((s.x, s.type.lean()))
@@ -294,6 +434,16 @@ class Writer:
             out.append(pad + self.say_return("«called».2"))
         elif isinstance(s, Ret):
             out.append(pad + self.say_return(self.expr(s.value) if s.value is not None else "()"))
+        elif isinstance(s, Throw) and self.in_ctor:     # no object is made
+            out.append(pad + "return .thrown")
+        elif isinstance(s, Throw):      # the state as it is: what is owed says it keeps the invariant
+            out.append(pad + self.say_return(None, "thrown"))
+        elif isinstance(s, End):        # nothing runs after it: the state it leaves is not looked at
+            if s.c is None:
+                out.append(pad + self.say_return(None, "ended"))
+            else:
+                out.append(pad + self.if_line(s.c, negate=True))
+                out.append(pad + "  " + self.say_return(None, "ended"))
         elif isinstance(s, WhileLoop):
             self.loop(s, depth, out, None, s.c, None, s.body)
         elif isinstance(s, ForLoop):
@@ -340,6 +490,8 @@ def field_type(f):
 
 def field_zero(f):
     """A field's value before the constructor has run."""
+    if isinstance(f.type, ClassT):
+        return "%s.raw" % f.type.k.name      # a part's storage before its constructor has run
     if isinstance(f.type, GenT):
         return "default"        # storage of a type of which nothing is known: any value of it
     z = "0#%d" % f.type.width
@@ -358,6 +510,65 @@ def pre_def(k, name, bound, conds, of, tested=False):
             "instance%s : Decidable (%s_pre %s) := by unfold %s_pre; infer_instance" % (bound, name, names, name), ""]
 
 
+def emit_ctor(k, c):
+    """A constructor's model (`c` a Method; None for a function's): `new`, or its own name."""
+    name = c.name if c else "new"
+    body = Writer(k, in_ctor=True)
+    lines, L = [], []
+    throws = c is not None and c.throws
+    for i in (c.inits if c else []):
+        f = k.field[i.field]
+        if isinstance(i.value, Made) and i.value.ctor.throws:     # what the part's constructor throws, this throws
+            made = "%s.%s%s%s" % (i.value.klass.k.name, i.value.ctor.name, i.value.klass.ga, "".join(" " + body.expr(a) for a in i.value.args))
+            lines += ["  let .gave «%s» ← %s | return .thrown" % (f.name, made),
+                      "  me := { me with %s := «%s» }" % (lean_name(f.name), f.name)]
+            continue
+        lines.append("  me := { me with %s := %s }" % (lean_name(f.name), field_zero(f) if i.value is None else body.expr(i.value)))
+    if c is not None and c.body is not None:
+        body.stmts(c.body, 1, lines)
+    if lines and lines[-1].strip() == "pure ()":
+        lines.pop()
+    params = c.params if c else []
+    cb = "".join(" (%s : %s)" % (lean_name(n), t.lean()) for n, t in params)
+    ca = "".join(" " + lean_name(n) for n, _ in params)
+    must = []
+    if c is not None and c.pre:
+        L += pre_def(k, name, k.gb + cb, [Writer(k, in_ctor=True).cond(x) for x in c.pre],
+                     "the constructor%s: `pre(...)`" % ("" if len(k.ctors) == 1 else " `%s`" % name), c.tested)
+        must = ["  let _ ← (if %s.%s_pre%s%s then some () else none)" % (k.name, name, k.ga, ca)]
+    made = "(%s)" % k.lt if k.generic else k.name
+    if throws:      # it may throw: then no object is made (Prooc.Outcome.thrown)
+        L += ["/-- The constructor may throw: what it gives back is the object made, or that it threw. -/"]
+    L += ["def %s%s%s : Option %s := do" % (name, k.gb, cb, "(Prooc.Outcome %s)" % made if throws else made),
+          "  let mut me := %s" % ("%s.raw%s" % (k.name, k.ga) if params or k.generic else "raw")] + must + lines + [
+          "  return .gave me" if throws else "  return me", ""]
+    return L
+
+
+def collections(k):
+    """For each array the invariant says is in order (a loop over neighbours, Sorted): its view, what
+    it holds as a list, and THE BRIDGE, that its being in order is the list's being `Pairwise`, so a
+    proof says what a method does to a collection by what it does to the list."""
+    L = []
+    for c in (x for x in walk(k.inv) if isinstance(x, Sorted)) if k.inv is not None else []:
+        a, n = lean_name(c.field), lean_name(c.count)
+        f = k.field[c.field]
+        rel, trans = ("(· < ·)", "BitVec.lt_trans") if c.op == "<" else ("(· ≤ ·)", "BitVec.le_trans")
+        L += ["/-- THE VIEW of `%s`: what it holds, its first `%s`, in order. -/" % (c.field, c.count),
+              "def view_%s%s (me : %s) : List (%s) := Prooc.view me.%s me.%s.toNat" % (a, k.gb, k.lt, f.type.lean(), a, n), "",
+              "theorem length_view_%s%s (me : %s) (h : me.%s.toNat ≤ %d) : (view_%s%s me).length = me.%s.toNat :=" % (a, k.gb, k.lt, n, f.count, a, k.ga, n),
+              "  Prooc.length_view me.%s h" % a, "",
+              "theorem getElem_view_%s%s (me : %s) (i : Nat) (h : i < (view_%s%s me).length) :" % (a, k.gb, k.lt, a, k.ga),
+              "    (view_%s%s me)[i] = me.%s[i]'(by simp [view_%s, Prooc.view] at h; omega) :=" % (a, k.ga, a, a),
+              "  Prooc.getElem_view me.%s i h" % a, "",
+              "/-- THE BRIDGE: `%s` in order, as the invariant's loop says it (each with the next), is its" % c.field,
+              "view in order (every pair). -/",
+              "theorem sorted_%s_iff%s (me : %s) (h : me.%s.toNat ≤ %d) :" % (a, k.gb, k.lt, n, f.count),
+              "    Prooc.Sorted %s me.%s me.%s.toNat ↔ (view_%s%s me).Pairwise %s :=" % (rel, a, n, a, k.ga, rel),
+              "  Prooc.sorted_iff (r := %s) (fun _ _ _ h1 h2 => %s h1 h2) me.%s h" % (rel, trans, a), ""]
+    return L
+
+
 def emit_model(k, src):
     L = ["import Prooc"] + ["import %sModel" % u for u in k.uses] + ["",
          "/-! GENERATED by prover/prooc.py from %s. Do not edit." % src,
@@ -369,37 +580,32 @@ def emit_model(k, src):
          "structure %s%s where" % (k.name, " (%s : Type)" % k.generic[0] if k.generic else "")]
     for f in k.fields:
         L.append("  %s : %s" % (lean_name(f.name), field_type(f)))
-    inv, pure = Writer(k, plain=True).cond(k.inv) if k.inv is not None else ("True", True)
+    inv, pure = Writer(k, plain=True).inv_cond(k.inv) if k.inv is not None else ("True", True)
+    if not pure:        # it calls a part's const method: that it has a value, and the value is true
+        inv = "(%s) = some true" % inv
+    parts = [f for f in k.fields if isinstance(f.type, ClassT)]
+    if parts:           # each part keeps its own invariant, which its own proof shows of its methods
+        inv = " ∧ ".join([f.type.inv("me." + lean_name(f.name)) for f in parts] + ["(%s)" % inv])
     L += ["", "namespace %s" % k.name, "",
+          ("/-- THE INVARIANT, as the class says it: `invariant()` in %s; and first, that each part (%s)\n"
+           "keeps its own. -/" % (src, ", ".join("`%s`, a %s" % (f.name, f.type.k.name) for f in parts))) if k.inv is not None and parts else
           "/-- THE INVARIANT, as the class says it: `invariant()` in %s. -/" % src if k.inv is not None else
           "/-- A function has no state: there is nothing for an invariant to say (%s). -/" % src if k.is_function else
           "/-- The class in %s says NO INVARIANT (it has no `bool invariant() const`): nothing is claimed\n"
           "of its state, and what is owed of it is memory and ending alone. -/" % src,
           "def Inv%s (me : %s) : Prop := %s" % (k.gb, k.lt, inv), "",
           "instance%s (me : %s) : Decidable (Inv%s me) := by unfold Inv; infer_instance" % (k.gb, k.lt, k.ga), "",
+          ] + collections(k) + [
           "/-- Storage before the constructor has run. The constructor assigns every field, and reads none",
           "(the generator checked), so nothing depends on these values. -/",
           "def raw%s : %s := { %s }" % (k.gb, k.lt, ", ".join("%s := %s" % (lean_name(f.name), field_zero(f)) for f in k.fields)) if k.fields
           else "def raw%s : %s := {}" % (k.gb, k.lt),
           ""]
-    body = Writer(k, in_ctor=True)
-    lines = []
-    for i in k.inits:
-        f = k.field[i.field]
-        lines.append("  me := { me with %s := %s }" % (lean_name(f.name), field_zero(f) if i.value is None else body.expr(i.value)))
-    if k.ctor_body is not None:
-        body.stmts(k.ctor_body, 1, lines)
-    if lines and lines[-1].strip() == "pure ()":
-        lines.pop()
-    cb = "".join(" (%s : %s)" % (lean_name(n), t.lean()) for n, t in k.ctor_params)
-    ca = "".join(" " + lean_name(n) for n, _ in k.ctor_params)
-    must = []
-    if k.ctor_pre:
-        L += pre_def(k, "new", k.gb + cb, [Writer(k, in_ctor=True).cond(c) for c in k.ctor_pre],
-                     "the constructor: `pre(...)`", k.ctor_tested)
-        must = ["  let _ ← (if %s.new_pre%s%s then some () else none)" % (k.name, k.ga, ca)]
-    L += ["def new%s%s : Option %s := do" % (k.gb, cb, "(%s)" % k.lt if k.generic else k.name),
-          "  let mut me := %s" % ("%s.raw%s" % (k.name, k.ga) if k.ctor_params or k.generic else "raw")] + must + lines + ["  return me", ""]
+    if k.only and not k.ctors:
+        L += ["/-- The class is read for some of its methods only (`only`): its constructor is not read, and",
+              "what is owed of each method read holds from any state. -/", ""]
+    for c in k.ctors or ([] if k.only else [None]):     # (a function is read as a class with no state: made by `new`, of nothing)
+        L += emit_ctor(k, c)
     for m in k.methods:
         lines = []
         body = Writer(k, method=m)
@@ -410,6 +616,9 @@ def emit_model(k, src):
         if m.pre:
             L += pre_def(k, m.name, k.gb + " (me : %s)%s" % (k.lt, binders(m)),
                          [Writer(k, method=m, plain=True).cond(c) for c in m.pre], "`%s`: `pre(...)`" % m.name, m.tested)
+        if m.unread:
+            L.append("/- `%s` gives back a value of `%s`, a class that is not read: what it gives back here is nothing, and what is\n"
+                     "owed of it is that the bytes that value is made of are there. -/" % (m.name, m.unread))
         if not m.public:
             L.append("/-- `%s` is not public: nothing is owed of it alone, only of the public methods that call it. -/" % m.name)
         L.append("def %s%s%s (me : %s)%s : Option (%s × %s) := do"
@@ -421,8 +630,9 @@ def emit_model(k, src):
             L.append("  let _ ← (if %s.%s%s me%s then some () else none)"
                      % (k.name, lean_name(m.name + "_pre"), k.ga, "".join(" " + lean_name(n) for n, _ in m.params)))
         L += lines
-        if not m.body.stmts or not isinstance(m.body.stmts[-1], Ret):
-            L.append("  return (me, ())" if m.result is None else "  none  -- the C++ falls off the end: undefined")
+        if not m.body.stmts or not isinstance(m.body.stmts[-1], (Ret, Throw)) and not (isinstance(m.body.stmts[-1], End) and m.body.stmts[-1].c is None):
+            L.append(("  return (me, .gave ())" if m.throws or m.ends else "  return (me, ())") if m.result is None else
+                     "  none  -- the C++ falls off the end: undefined")
         L.append("")
     L.append("end %s" % k.name)
     return "\n".join(L) + "\n"
