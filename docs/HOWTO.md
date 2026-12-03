@@ -183,7 +183,7 @@ the code back.
 
 The invariant says what is always true; a claim says what the domain does. Claims are written as a
 test that loops over every 32-bit number, and so could never be run, in
-`src/strong/WaterTank.claims.cpp` (`PROOF` and `PROVE` before `7-claims`):
+`src/strong/WaterTank.claims.cpp`:
 
 ```cpp
 #include "src/strong/watertank.h"
