@@ -1,14 +1,14 @@
-import WaterTankProofOwed
+import WaterTankClaimsOwed
 
-/-! The proofs of what WaterTank.proof.cpp claims, as gen/WaterTankProofOwed.lean states it.
+/-! The proofs of what WaterTank.claims.cpp claims, as gen/WaterTankClaimsOwed.lean states it.
 Trusted for nothing: checked against that statement and audited. Each case of each `if` is taken
 in turn (`by_cases`), as the C++ writes its condition, and the arithmetic is left to `bv_omega`. -/
 
-namespace WaterTankProof
-namespace Claims
+namespace WaterTankClaims
+namespace Proof
 
 /-- Everything owed. -/
-theorem owed : WaterTankProof.Owed where
+theorem owed : WaterTankClaims.Owed where
   a_full_tank_stays_full_loop1 := by
     intro ml
     simp only [WaterTank.new, WaterTank.fill_checked, WaterTank.getLevel_checked]
@@ -26,5 +26,5 @@ theorem owed : WaterTankProof.Owed where
       · simp [h]
       · simp [h]; bv_omega
 
-end Claims
-end WaterTankProof
+end Proof
+end WaterTankClaims

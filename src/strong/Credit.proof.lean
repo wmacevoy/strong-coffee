@@ -7,7 +7,7 @@ which the audit and Lean's kernel check. Each proof opens the method (`simp`), t
 (`split`), and leaves comparisons of 32-bit numbers to `bv_omega`. -/
 
 namespace Credit
-namespace Claims
+namespace Proof
 
 theorem new_safe : Credit.new.isSome := by simp [Credit.new]
 
@@ -56,7 +56,7 @@ theorem owed : Credit.Owed :=
   { new_safe, new_inv, insert_checked_safe, insert_checked_inv, getBalance_checked_safe,
     getBalance_checked_same, pay_checked_safe, pay_checked_inv, refund_checked_safe, refund_checked_inv }
 
-end Claims
+end Proof
 
 /-! THE LAWS of Credit: what a domain that has one may know of it, over every value that keeps the
 invariant, said by what its methods give back and never by its fields. A user's proof rests on these

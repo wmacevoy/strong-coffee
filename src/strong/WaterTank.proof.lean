@@ -4,7 +4,7 @@ import WaterTankOwed
 invariant, at most 2000 ml. -/
 
 namespace WaterTank
-namespace Claims
+namespace Proof
 
 theorem new_safe : WaterTank.new.isSome := by simp [WaterTank.new]
 
@@ -44,7 +44,7 @@ theorem owed : WaterTank.Owed :=
   { new_safe, new_inv, getLevel_checked_safe, getLevel_checked_same, fill_checked_safe, fill_checked_inv,
     draw_checked_safe, draw_checked_inv }
 
-end Claims
+end Proof
 
 /-! THE LAWS of WaterTank: what a domain that has one may know of it, over every value that keeps the
 invariant, said by what its methods give back and never by its fields. A user's proof rests on these

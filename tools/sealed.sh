@@ -29,21 +29,23 @@ for d in domains:
     own = 'public import %sOwed\nimport all %sModel\n' % (d, d) + ''.join('import %sProof\n' % u for u in uses.get(d, []))
     put(d + 'Proof', own + 'public section\n', open('src/strong/%s.proof.lean' % d).read())
 # Machine's own claim (a full machine sells exactly when the credit covers the price), from laws too
-put('MachineProofOwed', 'public import MachineModel\npublic section\n', open(os.path.join(gen, 'MachineProofOwed.lean')).read())
-put('MachineClaimsProof', 'public import MachineProofOwed\nimport all MachineModel\nimport CreditProof\nimport PodRackProof\nimport WaterTankProof\npublic section\n',
+put('MachineClaimsOwed', 'public import MachineModel\npublic section\n', open(os.path.join(gen, 'MachineClaimsOwed.lean')).read())
+put('MachineClaimsProof', 'public import MachineClaimsOwed\nimport all MachineModel\nimport CreditProof\nimport PodRackProof\nimport WaterTankProof\npublic section\n',
     open('src/strong/Machine.claims-proof.lean').read())
 put('LineUser', 'import LineModel\nimport LineProof\nsection\n', open('src/strong/LineUser.lean').read())
-# 6-parts' proof of Machine, which unfolds its parts' bodies (a fresh clone may have only origin's branch)
+# 6-parts' proof of Machine (then named Machine.claims.lean), which unfolds its parts' bodies (a fresh clone may have only origin's branch)
 show = lambda b: subprocess.run(['git', 'show', b + ':src/strong/Machine.claims.lean'], capture_output=True, text=True)
 r = show('6-parts')
 old = (r if r.returncode == 0 else show('origin/6-parts')).stdout
 assert old, 'sealed: no 6-parts branch to read its Machine proof from'
+# 6-parts named a proof's namespace Claims, before claims and proofs were named apart; read in today's names
+old = re.sub(r'\bnamespace Claims\b', 'namespace Proof', re.sub(r'\bend Claims\b', 'end Proof', re.sub(r'\.Claims\.', '.Proof.', old)))
 put('MachineReachesInside', 'import MachineOwed\nimport all MachineModel\nimport CreditProof\nimport PodRackProof\nimport WaterTankProof\nsection\n', old)
 PY
 cd "$W"
 run() { LEAN_PATH=build "$LEAN" "$@" 2>&1 | grep -E "error" | head -5; }
 for m in Prooc CreditModel CreditOwed CreditProof PodRackModel PodRackOwed PodRackProof WaterTankModel WaterTankOwed WaterTankProof \
-         LineModel LineOwed LineProof MachineModel MachineOwed MachineProof MachineProofOwed MachineClaimsProof; do
+         LineModel LineOwed LineProof MachineModel MachineOwed MachineProof MachineClaimsOwed MachineClaimsProof; do
     out=$(run -o "build/$m.olean" "$m.lean")
     [ -z "$out" ] || { echo "$out"; echo "sealed: FAIL: $m"; exit 1; }
     echo "sealed: ok: $m"

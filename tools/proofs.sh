@@ -4,18 +4,18 @@
 #   2. lint: the generator reads each domain and refuses what has no exact meaning; nothing that
 #      is not proved reaches in; at a call, nothing it may write has a second name;
 #   3. prove: for each domain, what is owed (no memory error, every loop ends, the invariant kept)
-#      is generated from the C++, and the claims' proof of it is checked by Lean and audited.
+#      is generated from the C++, and its proof is checked by Lean and audited.
 # Success prints "proofs: PASS". tools/proofs.sh DOMAIN... proves only those (compile and lint
 # are still of everything). tools/proofs.sh --each goes on past what fails, and ends with every
 # failure found, one line each: for finding the errors, not for passing.
 #
 # A domain D's files stand beside it under src/strong: D.from (which file; "function" if it is one),
 # D.proof.lean (the proof of what is owed), and, if there are any, D.claims.cpp (what D claims, as
-# CLAIMs that cannot be run) and D.claims-proof.lean (the proof of those claims). The prover's own
-# directories keep its old names (claims/ for the Lean, proofs/ for the C++); only this maps them.
+# CLAIMs that cannot be run) and D.claims-proof.lean (the proof of those claims). The prover reads
+# them as proofs/DProof.lean, claims/D.claims.cpp and proofs/DClaimsProof.lean.
 #
-# tools/prover is a copy of the prover of strong-domains, at a4de40f, where it is made
-# and tested.
+# tools/prover is a copy of the prover of strong-domains, where it is made and tested: its
+# branch strong/batch-1201-claims, which has the collections (item 45 (f)), not yet on its main.
 #
 # Needs Lean 4.36.0 (tools/lean.sh fetches it into .tools/) and a Python with libclang (pixi
 # install). Or set LEAN and PYTHON.
@@ -36,16 +36,16 @@ mkdir -p build; FOUND=$PWD/build/found.txt; : > "$FOUND"
 found() { echo "$1" >> "$FOUND"; [ -n "$EACH" ] || { echo "proofs: $1"; exit 1; }; }
 STRONG=src/strong
 
-# The prover reads a domain as a directory (from/, claims/, proofs/); it is put together in
+# The prover reads a domain as a directory (from/, proofs/, claims/); it is put together in
 # build/proofs from the files beside each class, with the program's src as it stands, less them.
 W=$PWD/build/proofs
 rm -rf "$W" && mkdir -p "$W/from" "$W/claims" "$W/proofs" "$W/subject"
 for d in $ALL; do
     at=$(dirname "$(find "$STRONG" -name "$d.from")")
     cp "$at/$d.from" "$W/from/$d"
-    [ ! -f "$at/$d.proof.lean" ] || cp "$at/$d.proof.lean" "$W/claims/${d}Claims.lean"
-    [ ! -f "$at/$d.claims.cpp" ] || cp "$at/$d.claims.cpp" "$W/proofs/$d.proof.cpp"
-    [ ! -f "$at/$d.claims-proof.lean" ] || cp "$at/$d.claims-proof.lean" "$W/claims/${d}ProofClaims.lean"
+    [ ! -f "$at/$d.proof.lean" ] || cp "$at/$d.proof.lean" "$W/proofs/${d}Proof.lean"
+    [ ! -f "$at/$d.claims.cpp" ] || cp "$at/$d.claims.cpp" "$W/claims/$d.claims.cpp"
+    [ ! -f "$at/$d.claims-proof.lean" ] || cp "$at/$d.claims-proof.lean" "$W/proofs/${d}ClaimsProof.lean"
 done
 tar -c --exclude='*.from' --exclude='*.lean' --exclude='*.claims.cpp' src | tar -x -C "$W/subject"
 SUBJECT=$W/subject; SUBJECT_COMMIT=$(git rev-parse HEAD 2>/dev/null || echo none); export SUBJECT SUBJECT_COMMIT

@@ -5,7 +5,7 @@ each keeps the invariant, at most 10 pods in a slot. A slot is a number below 4 
 tested (`slot ≥ 4` returns first), so each proof takes the four slots one at a time. -/
 
 namespace PodRack
-namespace Claims
+namespace Proof
 
 theorem new_safe : PodRack.new.isSome := by simp [PodRack.new, Prooc.set_of_lt]
 
@@ -88,7 +88,7 @@ theorem owed : PodRack.Owed :=
   { new_safe, new_inv, podsIn_checked_safe, podsIn_checked_same, take_checked_safe, take_checked_inv,
     restock_checked_safe, restock_checked_inv }
 
-end Claims
+end Proof
 
 /-! THE LAWS of PodRack: what a domain that has one may know of it, over every value that keeps the
 invariant, said by what its methods give back and never by its fields. A user's proof rests on these

@@ -1,7 +1,7 @@
 import MachineOwed
-import CreditClaims
-import PodRackClaims
-import WaterTankClaims
+import CreditProof
+import PodRackProof
+import WaterTankProof
 
 /-! The proofs of what is owed of Machine, which has a Credit, a PodRack and a WaterTank: no
 method commits a memory error, and each keeps the invariant, that the machine owes at most 10.00
@@ -13,7 +13,7 @@ or its invariant; tools/sealed.sh builds this file with every part's body sealed
 refuses any proof that reaches inside. -/
 
 namespace Machine
-namespace Claims
+namespace Proof
 
 theorem inv_iff (me : Machine) (b : BitVec 32) (hb : Credit.getBalance_checked me.credit = some (me.credit, b)) :
     Inv me ↔ Credit.Inv me.credit ∧ PodRack.Inv me.rack ∧ WaterTank.Inv me.tank ∧ me.change ≤ 1000#32 - b := by
@@ -222,5 +222,5 @@ theorem owed : Machine.Owed :=
     getBalance_checked_safe, getBalance_checked_same, podsIn_checked_safe, podsIn_checked_same,
     getLevel_checked_safe, getLevel_checked_same }
 
-end Claims
+end Proof
 end Machine

@@ -1,18 +1,18 @@
-import MachineProofOwed
-import CreditClaims
-import PodRackClaims
-import WaterTankClaims
+import MachineClaimsOwed
+import CreditProof
+import PodRackProof
+import WaterTankProof
 
-/-! The proof of what Machine.claims.cpp claims, as gen/MachineProofOwed.lean states it. Trusted
+/-! The proof of what Machine.claims.cpp claims, as gen/MachineClaimsOwed.lean states it. Trusted
 for nothing: checked against that statement and audited. Each part is used through its LAWS alone:
 a new credit holds 0, a new rack 10 in each slot, a new tank 2000 ml; a coin is taken exactly when
 it is one of the four and fits; taking a pod leaves one fewer, drawing a cup 250 ml less, and paying
 a price the balance covers leaves 0. Nothing here unfolds a part. -/
 
-namespace MachineProof
-namespace Claims
+namespace MachineClaims
+namespace Proof
 
-theorem owed : MachineProof.Owed where
+theorem owed : MachineClaims.Owed where
   a_full_machine_sells_exactly_when_the_credit_covers_the_price_loop3 := by
     intro coin price slot _ hs
     obtain ⟨c0, hc0, hci0, hcb0⟩ := Credit.Laws.new
@@ -48,5 +48,5 @@ theorem owed : MachineProof.Owed where
     · have hpb : price ≤ b1 := by bv_omega
       simp [hins, a, hp10, htl0, hy1, hz1, hw2, hcb2, hpb, hp9, hl, hcb]
 
-end Claims
-end MachineProof
+end Proof
+end MachineClaims
