@@ -21,16 +21,25 @@ import os
 
 from clang.cindex import CursorKind as K
 
-from .names import callee, fresh, line_at, overlap, taken_by_name, words
+from .names import callee, fresh, line_at, overlap, taken_by_name, words, real
 
 
 class OneName:
+    STATE = ("refused", "said", "call_keys")      # what a file's walk adds (lint.py caches it, a file at a time)
+
     def __init__(self, program):
         self.program = program
         self.refused = []
         self.said = []
-        self.calls = 0
-        self.proved_calls = 0
+        self.call_keys = set()      # each call read, once though its header is read in many files: (where, of what is proved)
+
+    @property
+    def calls(self):
+        return len(self.call_keys)
+
+    @property
+    def proved_calls(self):
+        return sum(1 for _, strong in self.call_keys if strong)
 
     def see_call(self, c):
         f = callee(c)
@@ -38,9 +47,8 @@ class OneName:
             return
         program = self.program
         strong = program.under_strong(f) and os.path.basename(f.location.file.name) != "caller.h"
-        ours = f.location.file is not None and os.path.realpath(f.location.file.name).startswith(program.subject_dir)
-        self.calls += 1
-        self.proved_calls += strong
+        ours = f.location.file is not None and real(f.location.file.name).startswith(program.subject_dir)
+        self.call_keys.add(((os.path.relpath(real(c.location.file.name), program.subject), c.location.line, c.location.column, c.extent.end.offset), bool(strong)))
         params, given, ch = list(f.get_arguments()), list(c.get_arguments()), list(c.get_children())
         items = []
         if f.kind == K.CXX_METHOD and not f.is_static_method():
