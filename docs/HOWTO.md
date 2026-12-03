@@ -49,7 +49,7 @@ read what it finds, change only what it found, and show the check now passes.
 | `1-unsafe` | `make test` | nothing: the tests pass | written as it often is: one file, globals, `int` |
 | `2-safe` | the sanitizers, and seeded random commands (`make safe`, new) | five errors no test had reached: three reads or writes outside an array, two signed overflows | unsigned numbers, every index tested, text written with its size; nothing else |
 | `3-domains` | the same 6000 random commands, fed to this machine and to `2-safe`'s | the same 6000 answers: no answer changed, the wrong ones included | each rule moved into a class of its own under `src/strong/`, its state private, its rule written as `invariant()`; the reading and printing left in `src/machine.cpp`, the edge |
-| `4-errors` | `sh tools/proofs.sh --each` (the prover copied in) | five failures; followed up, nine broken rules, each kept as one input in `tests/counterexamples.cpp` | the methods the edge calls renamed `_checked`; claims written (`*.proof.cpp`); no fix yet |
+| `4-errors` | `sh tools/proofs.sh --each` (the prover copied in) | five failures; followed up, nine broken rules, each kept as one input in `tests/counterexamples.cpp` | the methods the edge calls renamed `_checked`; claims written (`*.proof.cpp`, as they were named then); no fix yet |
 | `5-strong` | the same, after each fix | `proofs: PASS`, and each counterexample now holds | each error fixed in its domain |
 | `6-parts` | the same | that the rule spanning the domains (a sale takes a pod, a cup and the price) was in the edge, where no proof looks | a `Machine` that has the three as parts, and keeps that rule; proved |
 
@@ -59,7 +59,11 @@ test. Then the code is wrong, and the test says so to someone who never runs Lea
 
 ## Writing a domain
 
-A domain is a class under `src/strong/`, in namespace `Strong`:
+Start with the words: the few the claims will use, each with one meaning. If they will not settle, the
+boundary is probably in the wrong place. Then the boundary, then the claims. (That is a
+**Claim-Boundary Domain**, "domain" for short.)
+
+Here a domain is a class under `src/strong/`, in namespace `Strong`:
 
 ```cpp
 class WaterTank
@@ -108,7 +112,7 @@ Run the prover before writing any proof:
 
 ```sh
 sh tools/proofs.sh WaterTank
-# FAIL: WaterTank: a proof does not hold (claims/WaterTankClaims.lean)
+# FAIL: WaterTank: a proof does not hold (proofs/WaterTankProof.lean)
 ```
 
 It has worked out what must be proved, and written it into `build/proofs/gen/`:
@@ -125,14 +129,14 @@ It has worked out what must be proved, and written it into `build/proofs/gen/`:
     WaterTank.Inv me → WaterTank.draw_checked me ml = some (me', r) → WaterTank.Inv me'
 ```
 
-Read these; never edit them. Then write `src/strong/WaterTank.claims.lean`, a theorem per field and
+Read these; never edit them. Then write `src/strong/WaterTank.proof.lean`, a theorem per field and
 `owed` to gather them:
 
 ```lean
 import WaterTankOwed
 
 namespace WaterTank
-namespace Claims
+namespace Proof
 
 theorem draw_checked_inv : ∀ (me : WaterTank) (ml : BitVec 32) (me' : WaterTank) (r : BitVec 8),
     Inv me → WaterTank.draw_checked me ml = some (me', r) → Inv me' := by
@@ -148,18 +152,18 @@ theorem owed : WaterTank.Owed :=
   { new_safe, new_inv, getLevel_checked_safe, getLevel_checked_same, fill_checked_safe, fill_checked_inv,
     draw_checked_safe, draw_checked_inv }
 
-end Claims
+end Proof
 end WaterTank
 ```
 
 Most proofs here are that shape: unfold the method with `simp only [...]`, take each case of each
 `if` with `split` or `by_cases`, and leave the arithmetic to `bv_omega`. A domain with parts may
-`import CreditClaims` and use a part's own theorems (`Machine.claims.lean` does). What is not
+use its parts' laws (`Machine.proof.lean` does; *Writing laws*, below). What is not
 allowed: `sorry`, an axiom of your own, `native_decide` or `bv_decide`. The audit refuses them
 (`tools/prover/README.md`).
 
 Run it again: `PROVED WaterTank: 8 statements`. When a step fails, the Lean error is in
-`build/proofs/WaterTank.log`, with the line of the claims file.
+`build/proofs/WaterTank.log`, with the line of the proof file.
 
 ## Breaking it on purpose
 
@@ -167,9 +171,9 @@ A proof never seen failing has not been seen to work. Break the code and run it 
 tank's overflow test is off by one, `ml > 2001 - level`:
 
 ```
-claims/WaterTankClaims.lean:29:47: error: omega could not prove the goal:
+proofs/WaterTankProof.lean:29:47: error: omega could not prove the goal:
 ...
-proofs: FAIL: WaterTank: a proof does not hold (claims/WaterTankClaims.lean)
+proofs: FAIL: WaterTank: a proof does not hold (proofs/WaterTankProof.lean)
 ```
 
 Line 29 is `fill_checked_inv`: the proof that filling keeps the tank at 2000 ml or less. Then put
@@ -179,19 +183,19 @@ the code back.
 
 The invariant says what is always true; a claim says what the domain does. Claims are written as a
 test that loops over every 32-bit number, and so could never be run, in
-`src/strong/WaterTank.proof.cpp`:
+`src/strong/WaterTank.claims.cpp` (`PROOF` and `PROVE` before `7-claims`):
 
 ```cpp
 #include "src/strong/watertank.h"
 #include "forall.h"
 
 /* Pouring water into a full tank leaves it full, whatever is poured. */
-PROOF( a_full_tank_stays_full )
+CLAIM( a_full_tank_stays_full )
 {
   for ( uint32_t ml : all<uint32_t>() ) {
     Strong::WaterTank tank;
     tank.fill_checked( ml );
-    PROVE( tank.getLevel_checked() == 2000 );
+    HOLDS( tank.getLevel_checked() == 2000 );
   }
 }
 ```
@@ -199,22 +203,61 @@ PROOF( a_full_tank_stays_full )
 The prover first runs it with small bounds, as a test. A false claim usually stops there:
 
 ```
-false when run at small bounds: PROVE( tank.getLevel_checked() == 1999 ), line 17
+false when run at small bounds: HOLDS( tank.getLevel_checked() == 1999 ), line 17
 ```
 
-Then it writes what must be proved for every round to `build/proofs/gen/WaterTankProofOwed.lean`,
-and you prove it in `src/strong/WaterTank.proof-claims.lean`, the same way. The C++ of a proof file
+Then it writes what must be proved for every round to `build/proofs/gen/WaterTankClaimsOwed.lean`,
+and you prove it in `src/strong/WaterTank.claims-proof.lean`, the same way. The C++ of a claims file
 is plain on purpose. A local made from a method's answer (`uint32_t paid = m.getBalance_checked();`)
 is refused, so to compare before and after, make two objects and give them the same inputs
-(`Machine.proof.cpp`).
+(`Machine.claims.cpp`).
 
-A proof file is of a set: its own domain and every domain proved before it in the same run. So it
+A claims file is of a set: its own domain and every domain proved before it in the same run. So it
 may claim what several domains do together.
+
+## Writing laws: what a user may know
+
+A domain is used through its interface: its ABI and its claims. Its **laws** are the claims a user
+rests on: what its methods give back, over every value that keeps the invariant, said through the
+methods and never by a field. They are the last thing in its proof file, `namespace Laws`, and each
+is proved there from the domain's own model:
+
+```lean
+namespace Laws
+/-- Drawing what is there leaves the level less what was drawn. -/
+theorem draw (t : WaterTank) (ml l : BitVec 32) : Inv t → WaterTank.getLevel_checked t = some (t, l) →
+    ∃ t' x, WaterTank.draw_checked t ml = some (t', x) ∧ Inv t' ∧
+      (ml ≤ l → WaterTank.getLevel_checked t' = some (t', l - ml)) := by
+  ...
+end Laws
+```
+
+A domain that uses another (`Machine`) proves what it owes from those laws alone. `tools/sealed.sh`
+holds it to that: it builds every proof as a Lean module, opens each model only to the domain's own
+proof (`import all`), and Lean refuses to unfold any other (`Expected a definition with an exposed
+body`). When a user's proof will not close, the law it needs is missing or too weak: add it to the
+used domain, and prove it there.
+
+A collection says its laws of its **view**, a list of what it holds in order. For an invariant
+written as a loop over neighbours, exactly
+
+```cpp
+if ( !( count <= MOST ) ) return false;
+for ( uint32_t i = 1; i < count; i++ )
+  if ( !( ticket[i - 1] < ticket[i] ) ) return false;
+```
+
+the prover generates `view_ticket` and the bridge `sorted_ticket_iff`: the loop holds exactly when
+the view is `Pairwise (· < ·)`. Then `add` and `serve` are laws about lists (`Line.proof.lean`), and
+a user proves from them that the ticket served is the least (`LineUser.lean`).
+
+Laws are written in Lean for now: a C++ `CLAIM` speaks only of values it makes, not of every value
+that keeps the invariant.
 
 ## What is proved, and what is not
 
 `proofs: PASS` means: for every input, from every state the invariant allows, each domain's
-methods commit no memory error, end, keep the invariant, and do what the claims say. It rests on
+methods commit no memory error, end, keep the invariant, do what the claims say, and keep their laws. It rests on
 every line being safe (checked by `make safe`, not proved), on the compiler and the machine, on the
 prover reading the C++ rightly, and on Lean. The edge, `src/machine.cpp`, is not proved: it is
 tested. And nothing proves the invariant says what you meant; that is read by a person.

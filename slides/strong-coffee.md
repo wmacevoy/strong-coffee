@@ -6,9 +6,9 @@ paginate: true
 
 # Strong coffee
 
-A pod coffee machine, from **unsafe, messy and wrong** to **strong**, in six branches.
+A pod coffee machine, from **unsafe, messy and wrong** to **strong**, in seven branches.
 
-`git switch 1-unsafe` … `git switch 6-parts`
+`git switch 1-unsafe` … `git switch 7-claims`
 
 ---
 
@@ -23,7 +23,21 @@ each domain is isolated, reasoned about alone, and its invariants are proved for
 
 ---
 
+## What a domain is
+
+A **Claim-Boundary Domain**, "domain" for short:
+
+- **Vocabulary**: a few precise words (*balance*, *price*, *change*)
+- **Boundary**: its ABI, the only way in
+- **Claims**: what holds, in those words, about that boundary
+
+Finding the domains structures the solution.
+
+---
+
 ## What "strong" means
+
+A domain is **strong** when its claims are proved. That rests on:
 
 - **Isolation**: what is true of a domain follows from its own text
 - **Simplified reasoning**: that text is all a reader must hold
@@ -107,6 +121,8 @@ Every line is safe, so nothing else can change `count`.
 
 ## 4. `4-errors`: for every input
 
+(`PROOF`/`PROVE` here; `CLAIM`/`HOLDS` from `7-claims`)
+
 ```cpp
 PROOF( a_drink_is_sold_exactly_when_it_is_paid_for_and_can_be_made )
 {
@@ -136,7 +152,7 @@ A failed proof says *where*. One input says *it's the code*: `make counterexampl
 
 ---
 
-## A proof of the set
+## A claim about the set
 
 ```cpp
 PROOF( a_full_machine_sells_whenever_the_credit_covers_the_price )
@@ -170,7 +186,7 @@ sh tools/proofs.sh     # proofs: PASS
 
 ```
 PROVED Credit: 10 statements
-PROVED Credit, as proofs/Credit.proof.cpp says it: every round of every loop
+PROVED Credit, as claims/Credit.claims.cpp says it: every round of every loop
 PROVED PodRack: 8 statements
 ...
 ```
@@ -195,6 +211,64 @@ private:
 
 A part is changed only by its own methods: each still proved **alone**,
 the machine proved from their proofs. One home for the rule between them.
+
+---
+
+## 7. `7-claims`: a domain is its words, its ABI and its claims
+
+On `6-parts` the machine's proof **unfolded its parts**: change how Credit keeps its
+balance, and Machine's proof breaks, though nothing it relies on changed.
+
+- **vocabulary**: the words the claims use (*balance*, *price*, *change*)
+- **ABI**, the boundary: each public method, what it takes and gives back
+- **claims**: what holds, said through the ABI, **never a field**
+  - the invariant: true between calls
+  - **laws**: between methods, for every value that keeps the invariant
+
+```lean
+theorem draw : Inv t → getLevel_checked t = some (t, l) →
+  ∃ t' x, draw_checked t ml = some (t', x) ∧ Inv t' ∧
+    (ml ≤ l → getLevel_checked t' = some (t', l - ml))
+```
+
+Machine is proved from 14 such laws. **Strong** = the claims proved; unproved, they are K4s.
+
+---
+
+## The seal: Lean refuses to look inside
+
+`sh tools/sealed.sh` builds every proof as a Lean **module**:
+
+- a model's bodies are not exposed
+- only a domain's own proof says `import all` of it
+- a user sees the laws, and Lean refuses the rest:
+
+```
+error: Expected a definition with an exposed body
+```
+
+`6-parts`' Machine proof: **refused 21 times**. The new one passes, at about the same length.
+An audit checks one line: who says `import all`.
+
+---
+
+## A collection: say it of the view
+
+`Line`: 64 tickets in an array, kept in order by a loop
+
+```cpp
+if ( !( count <= MOST ) ) return false;
+for ( uint32_t i = 1; i < count; i++ )
+  if ( !( ticket[i - 1] < ticket[i] ) ) return false;
+```
+
+The prover gives the **view** (a `List` of what it holds) and the **bridge**:
+the loop holds ⇔ the view is `Pairwise (· < ·)`. Then the laws are about lists:
+
+- `add t`: view ↦ view `++ [t]` (or unchanged)
+- `serve`: `x :: rest` ↦ gives `x`, leaves `rest`
+
+No count is ever split: 64 places cost what 8 did.
 
 ---
 
@@ -242,6 +316,7 @@ Fast enough for embedded code.
 | `make safe` | sanitizers, 10 seeds of random commands | no |
 | `make counterexamples` | each input that once broke a rule | no |
 | `sh tools/proofs.sh` | compile, lint, prove: `proofs: PASS` | **yes**, every input |
+| `sh tools/sealed.sh` | each proof again, with what it uses sealed: `sealed: PASS` | that a proof uses only claims |
 
 Each stage: run the next check, change only what it found, show it passes.
 `git diff 3-domains 4-errors` is exactly what a stage changed.
@@ -258,7 +333,7 @@ draw_checked_inv : ∀ me ml me' r,
   Inv me → draw_checked me ml = some (me', r) → Inv me'
 ```
 
-3. Prove each, in `WaterTank.claims.lean`: unfold, split each `if`, `bv_omega`
+3. Prove each, in `WaterTank.proof.lean`: unfold, split each `if`, `bv_omega`
 
 ```lean
   simp only [WaterTank.draw_checked] at h
@@ -274,17 +349,17 @@ draw_checked_inv : ∀ me ml me' r,
 Break the code on purpose: the tank's test off by one, `ml > 2001 - level`
 
 ```
-claims/WaterTankClaims.lean:29:47: error: omega could not prove the goal
+proofs/WaterTankProof.lean:29:47: error: omega could not prove the goal
 proofs: FAIL: WaterTank: a proof does not hold
 ```
 
-Claim what it does, as a test over every 32-bit number (`WaterTank.proof.cpp`):
+Claim what it does, as a test over every 32-bit number (`WaterTank.claims.cpp`):
 
 ```cpp
 for ( uint32_t ml : all<uint32_t>() ) {
   Strong::WaterTank tank;
   tank.fill_checked( ml );
-  PROVE( tank.getLevel_checked() == 2000 );
+  HOLDS( tank.getLevel_checked() == 2000 );
 }
 ```
 
@@ -300,5 +375,6 @@ Run at small bounds first, then proved. `docs/HOWTO.md` has every step.
 4. Try every input, not the ones you thought of
 5. A failed proof says where to look; keep the input that broke it
 6. Say what is proved, what is assumed, what is not yet
+7. Use a domain through its claims, never its inside
 
 `docs/HOWTO.md` (how) · `docs/STRONG_DOMAINS.md` (why)

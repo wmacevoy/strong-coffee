@@ -13,10 +13,12 @@ import os
 import clang.cindex as ci
 from clang.cindex import CursorKind as K, TypeKind as TK
 
-from .names import callee, function_of, line_at, taken_by_name
+from .names import callee, function_of, line_at, taken_by_name, real
 
 
 class AWindow:
+    STATE = ("refused", "made", "seen")      # what a file's walk adds (lint.py caches it, a file at a time)
+
     def __init__(self, program):
         self.program = program
         self.refused = []
@@ -30,7 +32,7 @@ class AWindow:
         program = self.program
         rel, line = program.at(c)
         if (program.under_strong(f) and os.path.basename(f.location.file.name) == "subarray.h"
-                and not os.path.realpath(c.location.file.name).startswith(program.strong_dir)
+                and not real(c.location.file.name).startswith(program.strong_dir)
                 and not (f.kind == K.CONSTRUCTOR and (f.is_copy_constructor() or f.is_move_constructor()))):
             text = "%s:%d: %s" % (rel, line, line_at(c.location.file.name, line)[:150])
             if f.kind == K.CONSTRUCTOR:

@@ -1,6 +1,6 @@
 # Strong domains
 
-*A draft. The example throughout is this repository's coffee machine; its six branches are the
+*A draft. The example throughout is this repository's coffee machine; its seven branches are the
 lesson this document explains.*
 
 ## Safe ⇒ Strong
@@ -37,6 +37,11 @@ without isolation must reason about the whole program.
 
 ## A domain
 
+"Domain" means a **Claim-Boundary Domain**: a small precise vocabulary, a boundary, and claims in that
+vocabulary about that boundary. Finding the domains is reasoning about the problem (whose words these
+are, where a meaning changes, what must hold), and it structures the solution; a domain is what that
+reasoning produces. A domain is **strong** when its claims are proved.
+
 A strong domain is a set of classes, functions and state (fields, thread-locals, retained
 contexts) that alone guards that state. The simplest is one class or one function. Its
 **implementation** is the inside; its **ABI** is the boundary, the only way in. What is always
@@ -51,6 +56,36 @@ The coffee machine has four domains: `Credit`, `PodRack` and `WaterTank`, each o
 `vend`, one function: may a drink be sold? (On `6-parts`, `vend` gives way to `Machine`, which has
 the other three as parts.)
 The rest, `src/machine.cpp`, is the **edge**: it reads commands, asks the domains, and prints.
+
+## A domain's interface: its vocabulary, its ABI and its claims
+
+What a user of a domain may know of it is three things, and nothing of its inside:
+
+- **the vocabulary**: the few words its claims use, each with one meaning. `Credit`'s are *balance*
+  (the money put in and not yet spent), *price* and *change* (what is given back);
+- **the ABI**, its boundary: each public method, what it takes and what it gives back;
+- **the claims**: what holds, said only through the ABI, never of a field. The **invariant** is
+  true of every value between calls. A **law** links methods, over every value that keeps the
+  invariant: after `pay( p )`, `getBalance` gives 0 if `p` was at most the balance.
+
+A domain is trusted by its contract, and the contract is there to make reasoning simpler. Because
+a claim names no field, the inside can change (another array, a faster loop) and no user's proof
+moves, as long as the claims still hold.
+
+**Strong means the claims are proved.** A domain whose claims are not proved can still be used:
+its claims are then assumptions of whoever uses it, written down, and the user is strong given
+them.
+
+**A user's proof sees only the claims.** On `7-claims`, `Machine` is proved from its parts' laws
+alone, and Lean holds it: each model is a module whose bodies are sealed, only a domain's own
+proof opens its model (`import all`), and Lean refuses to unfold anything else
+(`tools/sealed.sh`).
+
+**A collection's claims are said of its view.** A domain that holds many things, such as `Line`'s
+tickets, has a view: what it holds, in order, as a list. Its laws say what each method does to that
+list, and its order is the list being in order. The prover gives the view, and the bridge from the
+invariant's loop over neighbours to the list's order, so a proof is about lists and never splits
+a count.
 
 ## What isolation takes
 
@@ -140,7 +175,7 @@ Every claim about a program is held one of three ways. The work is moving claims
 | Held by | What it can hold | In the coffee machine |
 |---|---|---|
 | **Design**: a type, a place, a lint rule | what is true of the whole program, by its form | `private` state; the edge reaches a domain only by `_checked` names |
-| **Proof**: a statement derived from the code, for every input, audited | what one domain does: no memory error, it ends, the invariant holds, and its claims | the four domains; `*.proof.cpp` |
+| **Proof**: a statement derived from the code, for every input, audited | what one domain does: no memory error, it ends, the invariant holds, and its claims | the domains; `*.claims.cpp`; their laws |
 | **Test**: a run, on the inputs tried | what nothing else reaches yet, and whether the other two work | the edge (`make test`, `make safe`); the counterexamples |
 
 When you feel "I should test this", ask "could I prove this, and what would make proving it
@@ -162,6 +197,9 @@ broken, each found by trying to prove it.
 6. **`6-parts`**: the rule that spans the domains (a sale takes a pod, a cup and the price) moves
    out of the edge into `Machine`, which has a Credit, a PodRack and a WaterTank as parts, and is
    proved there.
+7. **`7-claims`**: each domain is used only through its ABI and claims. `Machine` is proved from its
+   parts' laws, with their insides sealed by Lean; and `Line`, a collection of 64 tickets, has its
+   laws said of its view.
 
 ## Guidelines
 
@@ -191,12 +229,12 @@ more cost. Frama-C, VeriFast and CBMC prove C directly.
 
 The prover in `tools/prover` reads a small subset of C++ and refuses the rest, with the line.
 It proves each class and each function alone: no memory error, ending, and the invariant, for
-every input, with Lean checking each proof. A proof file is of a set: its own domain and every
+every input, with Lean checking each proof. A claims file is of a set: its own domain and every
 domain proved before it. It may make objects of their classes, call their methods (const ones
 handed numbers too) and call their functions, so what several domains do together is claimed
-and proved (`Machine.proof.cpp`: a machine just filled sells exactly when the credit covers the
+and proved (`Machine.claims.cpp`: a machine just filled sells exactly when the credit covers the
 price). A class may have another proved class as a **part**: made in its constructor, changed only
 by its own methods, never copied or handed on. Each part is still proved alone, and the class that
 has it is proved from the parts' proofs, so one invariant spans several classes (`Machine`: the
 credit and the change together at most 10.00). Not yet: a part of a class template; reference
-parameters under the borrow; the handle; and `volatile` methods.
+parameters under the borrow; the handle; `volatile` methods; laws written in C++ (they are in Lean, by hand); and models generated as modules (`tools/sealed.sh` makes them so after).

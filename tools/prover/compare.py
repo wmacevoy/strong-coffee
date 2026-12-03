@@ -2,7 +2,7 @@
 their variants for a class template, and the script.
 """
 
-from cxxtypes import BytesT, ClassT, GenT, Int, lean_name
+from cxxtypes import OPTIONS, BytesT, ClassT, GenT, Int, lean_name
 
 
 # The model and the C++ are driven by one script: a line is a method's number, then its arguments,
@@ -23,6 +23,36 @@ def lean_int(t, word):
 
 def cpp_type(t):
     return "bool" if t.is_bool else "uint%d_t" % t.width
+
+
+def waits(k):
+    """Whether there is no object until a line of the script makes one: a constructor expects
+    something of its caller, may throw, or takes a view."""
+    return any(c.pre or c.throws or any(isinstance(t, BytesT) for _, t in c.params) for c in k.ctors)
+
+
+def lined(k):
+    """The constructors a line of the script may make the object by, after the public methods' lines:
+    the one, if it takes anything; or every one, of a class of several."""
+    if len(k.ctors) == 1:
+        return k.ctors if k.ctor_params or k.generic else []
+    return k.ctors
+
+
+def new_line(k, c, which, made, again):
+    """The model's lines for a line of the script that makes the object anew by the constructor
+    `c`, the line's number `which`, from what it takes; `again` goes on from a line that made none."""
+    n = k.name
+    words = ["c%d" % i for i in range(len(c.params))]
+    args = "".join(" (Prooc.Bytes.ofHex %s)" % w if isinstance(t, BytesT) else " " + lean_int(t, w) for (_, t), w in zip(c.params, words))
+    L = ["  | [%s] =>" % ", ".join(['"%d"' % which] + words),
+         "    match %s.%s%s with" % (n, c.name, args),
+         "    | some %s =>" % ("(.gave me)" if c.throws else "me"), "      IO.println %s" % made, "      run me stdin"]
+    if c.throws:
+        L += ["    | some _ =>", "      IO.println \"new thrown\"", "      " + again]
+    L += (["    | none =>", "      IO.println \"new pre\"", "      " + again] if c.pre else
+          ["    | none => IO.println \"new MEMORY ERROR\""])
+    return L
 
 
 def emit_diff_lean(k):
@@ -46,7 +76,10 @@ def emit_diff_lean(k):
                 args += " o%d" % j
             else:
                 args += " " + lean_int(t, "a%d" % j)
-        show = 's!"%s %s inv={if %s.Inv me then 1 else 0}"' % (m.name, "-" if m.result is None else "{r.toNat}", n)
+        said = "-" if m.result is None else "{r.toNat}"
+        if m.throws or m.ends:      # a Prooc.Outcome: what it gave, that it threw, or that the process ended
+            said = "{said}"
+        show = 's!"%s %s inv={if %s.Inv me then 1 else 0}"' % (m.name, said, n)
         L.append("  | [%s] =>" % ", ".join(['"%d"' % i] + pats))
         pad = "    "
         for (name, new), u in zip(objects, [t.k for _, t in m.params if isinstance(t, ClassT)]):
@@ -59,33 +92,34 @@ def emit_diff_lean(k):
             L += ["%sif ¬ (%s.%s me%s) then" % (pad, n, lean_name(m.name + "_pre"), args),
                   "%s  IO.println \"%s pre\"" % (pad, m.name), "%s  run me stdin" % pad, "%selse" % pad]
             pad += "  "
+        if m.world:         # the world the C++'s stand-in answers by
+            args = " Prooc.seeded" + args
         L += ["%smatch %s.%s%s me%s with" % (pad, n, lean_name(m.name), " 4294967296" if m.fuel else "", args),
-              "%s| some (me, %s) =>" % (pad, "_" if m.result is None else "r"),
-              "%s  IO.println %s" % (pad, show), "%s  run me stdin" % pad,
+              "%s| some (me, %s) =>" % (pad, "r" if m.throws or m.ends or m.result is not None else "_")]
+        if m.ends:          # the C++ has ended too: nothing more is run of either
+            L += ["%s  if r matches Prooc.Outcome.ended then" % pad, "%s    IO.println \"%s ended\"" % (pad, m.name),
+                  "%s    return" % pad]
+        if m.throws or m.ends:
+            L += ['%s  let said : String := match r with | Prooc.Outcome.gave %s | _ => "thrown"'
+                  % (pad, '_ => "-"' if m.result is None else "r => toString r.toNat")]
+        L += ["%s  IO.println %s" % (pad, show), "%s  run me stdin" % pad,
               "%s| none => IO.println \"%s MEMORY ERROR\"" % (pad, m.name)]
-    if k.ctor_params:       # a line that makes the object anew, from what its constructor takes
-        words = ["c%d" % i for i in range(len(k.ctor_params))]
-        L += ["  | [%s] =>" % ", ".join(['"%d"' % len(k.public)] + words),
-              "    match %s.new%s with" % (n, "".join(" " + lean_int(t, w) for (_, t), w in zip(k.ctor_params, words))),
-              "    | some me =>", "      IO.println %s" % made, "      run me stdin"]
-        L += (["    | none =>", "      IO.println \"new pre\"", "      run me stdin"] if k.ctor_pre else
-              ["    | none => IO.println \"new MEMORY ERROR\""])
+    for i, c in enumerate(lined(k)):       # a line that makes the object anew, from what a constructor takes
+        L += new_line(k, c, len(k.public) + i, made, "run me stdin")
     L += ["  | _ => IO.println \"a line the script should not have\"", ""]
-    if k.ctor_pre:
+    if waits(k):
         # There is no object until a line makes one from what its constructor expects.
         L += ["partial def start (stdin : IO.FS.Stream) : IO Unit := do",
               "  let line ← stdin.getLine",
               "  if line.isEmpty then return",
-              "  match (line.splitOn \"\\n\").head!.splitOn \" \" with",
-              "  | [%s] =>" % ", ".join(['"%d"' % len(k.public)] + words),
-              "    match %s.new%s with" % (n, "".join(" " + lean_int(t, w) for (_, t), w in zip(k.ctor_params, words))),
-              "    | some me =>", "      IO.println %s" % made, "      run me stdin",
-              "    | none =>", "      IO.println \"new pre\"", "      start stdin",
-              "  | _ =>", "    IO.println \"no object\"", "    start stdin", "",
+              "  match (line.splitOn \"\\n\").head!.splitOn \" \" with"]
+        for i, c in enumerate(lined(k)):
+            L += new_line(k, c, len(k.public) + i, made, "start stdin")
+        L += ["  | _ =>", "    IO.println \"no object\"", "    start stdin", "",
               "def main : IO Unit := do", "  start (← IO.getStdin)"]
     else:
         L += ["def main : IO Unit := do",
-              "  match %s.new%s with" % (n, "".join(" 0#%d" % t.width for _, t in k.ctor_params)),
+              "  match %s.%s%s with" % (n, k.ctor.name if k.ctor else "new", "".join(" 0#%d" % t.width for _, t in k.ctor_params)),
               "  | some me =>",
               "    IO.println %s" % made,
               "    run me (← IO.getStdin)",
@@ -93,9 +127,39 @@ def emit_diff_lean(k):
     return "\n".join(L) + "\n"
 
 
+def outside_stand_ins():
+    """For each function outside the program the class calls: a stand-in that keeps its contract,
+    answering by the world the model is handed here (Prooc.seeded): it writes what the contract
+    says it may, and gives back what it may give."""
+    if not any("sig" in o for o in OPTIONS["outside"].values()):
+        return []
+    L = ["static uint64_t prooc_seeded(uint64_t i) {",
+         "  uint64_t z = (i + 1) * 0x9E3779B97F4A7C15ULL; z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;",
+         "  z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL; return z ^ (z >> 31);", "}"]
+    for name, o in OPTIONS["outside"].items():
+        if "sig" not in o:
+            continue
+        rt, params, spaces = o["sig"]
+        L += ["namespace %s {" % sp for sp in spaces]
+        L.append("%s %s(%s) {" % (rt, name, ", ".join("%s %s" % (t, p) for t, p in params)))
+        L += ["  (void)%s;" % p for _, p in params]
+        for p, count in o["writes"]:
+            L.append("  for (int64_t i = 0; i < (int64_t)(%s); i++) ((unsigned char *)%s)[i] = (unsigned char)prooc_seeded(1 + i);" % (count, p))
+        if rt != "void":
+            if o["gives"]:
+                L += ["  int64_t v = (int64_t)prooc_seeded(0);",
+                      "  if (!((int64_t)(%s) <= v && v <= (int64_t)(%s))) v = (int64_t)(%s);" % (o["gives"][0], o["gives"][1], o["gives"][0]),
+                      "  return (%s)v;" % rt]
+            else:
+                L.append("  return (%s)prooc_seeded(0);" % rt)
+        L.append("}")
+        L += ["}" for _ in spaces]
+    return L + [""]
+
+
 def emit_diff_cpp(k, header):
     n = k.name
-    me = "(*at)" if k.ctor_pre else "me"
+    me = "(*at)" if waits(k) else "me"
     inv = "(int)%s.invariant()" % me if k.inv is not None else "1"
     zeros = "(%s)" % ", ".join("0" for _ in k.ctor_params) if k.ctor_params else ""
     L = ["/* GENERATED by prover/prooc.py. %s itself, driven by the script on standard input. */" % n]
@@ -104,22 +168,32 @@ def emit_diff_cpp(k, header):
     pre = True  # what a method expects of its caller, or tests, is tested here: so that the script may ask anything
     L += ["#define prooc_pre(x) do { if (!(x)) throw 0; } while (0)", "#define STRONG_CHECK( condition, from ) do { (void)( from ); if ( !( condition ) ) throw 0; } while ( 0 )", "#include <new>"]
     L += ['#include "%s"' % header, "#include <cstdint>", "#include <cstdio>", "#include <cstdlib>",
-         "#include <sstream>", "#include <iostream>", "#include <string>", "#include <vector>", "",
+         "#include <sstream>", "#include <iostream>", "#include <string>", "#include <vector>", ""]
+    L += outside_stand_ins()
+    L += [
          "[[maybe_unused]] static std::vector<uint8_t> unhex(const std::string &h) {",
          "  std::vector<uint8_t> out;",
          "  for (size_t i = 0; i + 1 < h.size(); i += 2) out.push_back((uint8_t)std::stoul(h.substr(i, 2), 0, 16));",
          "  return out;", "}", "",
          "int main() {", "  std::string line;"]
-    if k.ctor_pre:      # no object until a line makes one
+    if any(m.ends for m in k.public):
+        # assert ends by abort, exit by exit: either way the method that was called says so, once
+        L[L.index("int main() {"):L.index("int main() {")] = [
+            "#include <csignal>", "#include <unistd.h>",
+            "static const char *prooc_at = nullptr;",
+            "static void prooc_ended() { if (prooc_at) { std::printf(\"%s ended\\n\", prooc_at); std::fflush(stdout); _exit(0); } }",
+            "static void prooc_aborted(int) { prooc_ended(); _exit(1); }", ""]
+        L += ["  std::signal(SIGABRT, prooc_aborted);", "  std::atexit(prooc_ended);"]
+    if waits(k):      # no object until a line makes one
         L += ["  alignas(%s) static unsigned char store[sizeof(%s)];" % (k.qual, k.qual), "  %s *at = nullptr;" % k.qual]
     elif not k.is_function:
         L += ["  %s me%s;" % (k.qual, zeros)]
-    if not k.ctor_pre:
+    if not waits(k):
         L += ['  std::printf("new inv=%%d\\n", %s);' % inv]
     L += ["  while (std::getline(std::cin, line)) {",
           "    std::istringstream in(line);", "    int which; in >> which;"]
-    if k.ctor_pre:
-        L += ['    if (!at && which != %d) { std::printf("no object\\n"); continue; }' % len(k.public)]
+    if waits(k):
+        L += ['    if (!at && which < %d) { std::printf("no object\\n"); continue; }' % len(k.public)]
     for i, m in enumerate(k.public):
         L.append("    if (which == %d) {" % i)
         L.append("      try {" if pre else "      {")
@@ -134,8 +208,9 @@ def emit_diff_cpp(k, header):
             elif isinstance(t, BytesT):
                 L += ["      std::string h%d; in >> h%d;" % (j, j),
                       "      std::vector<uint8_t> b%d = unhex(h%d);" % (j, j)]
-                if t.length:        # a pointer and its length: two arguments
-                    args.append("reinterpret_cast<const %s *>(b%d.data()), b%d.size()" % (t.ctype, j, j))
+                if t.length:        # a pointer and its length (or a bounded number of them): two arguments
+                    n = "%s(b%d.size())" % (t.bounds[2], j) if t.bounds else "b%d.size()" % j
+                    args.append("reinterpret_cast<const %s *>(b%d.data()), %s" % (t.ctype, j, n))
                     continue
                 if t.fixed:                 # a fixed window: made of where they begin; the script gives it its length
                     L += ["      %s a%d(b%d.data());" % (t.ctype, j, j)]
@@ -151,26 +226,38 @@ def emit_diff_cpp(k, header):
                       "      %s a%d = (%s)n%d;" % (cpp_type(t), j, cpp_type(t), j)]
             args.append("a%d" % j)
         call = "%s(%s)" % (k.qual if k.is_function else me + "." + m.name, ", ".join(args))
+        if m.ends:
+            L.append('      prooc_at = "%s";' % m.name)
         if m.result is None:
             L += ["      %s;" % call, '      std::printf("%s - inv=%%d\\n", %s);' % (m.name, inv)]
         else:
             L += ["      unsigned long long r = %s;" % call,
                   '      std::printf("%s %%llu inv=%%d\\n", r, %s);' % (m.name, inv)]
         L.append('      } catch (int) { std::printf("%s pre\\n"); }' % m.name if pre else "      }")
+        if m.throws:        # what it throws is a value of a class (the generator checked): never the int a pre throws here
+            L[-1] += ' catch (...) { std::printf("%s thrown inv=%%d\\n", %s); }' % (m.name, inv)
+        if m.ends:
+            L.append("      prooc_at = nullptr;")
         L.append("    }")
-    if k.ctor_params:
-        L.append("    if (which == %d) {" % len(k.public))
+    for i, c in enumerate(lined(k)):
+        L.append("    if (which == %d) {" % (len(k.public) + i))
         made = []
-        for i2, (_, ct) in enumerate(k.ctor_params):
+        for i2, (_, ct) in enumerate(c.params):
+            if isinstance(ct, BytesT):      # a pointer and its length: two arguments
+                L += ["      std::string h%d; in >> h%d;" % (i2, i2), "      std::vector<uint8_t> c%d = unhex(h%d);" % (i2, i2)]
+                made.append("reinterpret_cast<const %s *>(c%d.data()), c%d.size()" % (ct.ctype, i2, i2))
+                continue
             L.append("      unsigned long long c%d; in >> c%d;" % (i2, i2))
             made.append("(%s)c%d" % (cpp_type(ct), i2))
-        if k.ctor_pre:
-            L += ["      try {", "        %s made(%s);" % (k.qual, ", ".join(made)),
+        given = "(%s)" % ", ".join(made) if made else ""
+        if waits(k):
+            L += ["      try {", "        %s made%s;" % (k.qual, given),
                   "        if (at) *at = made; else at = new (store) %s(made);" % k.qual,
                   '        std::printf("new inv=%%d\\n", %s);' % inv,
-                  '      } catch (int) { std::printf("new pre\\n"); }', "    }"]
+                  '      } catch (int) { std::printf("new pre\\n"); }' +
+                  (' catch (...) { std::printf("new thrown\\n"); }' if c.throws else ""), "    }"]
         else:
-            L += ["      me = %s(%s);" % (k.qual, ", ".join(made)), '      std::printf("new inv=%%d\\n", %s);' % inv, "    }"]
+            L += ["      me = %s%s;" % (k.qual, given or "()"), '      std::printf("new inv=%%d\\n", %s);' % inv, "    }"]
     L += ["  }", "  return 0;", "}"]
     return "\n".join(L) + "\n"
 
@@ -308,13 +395,20 @@ def emit_script(k, steps):
         return str(rng.randrange(2) if t.is_bool else rng.randrange(8) if rng.random() < 0.5 else rng.randrange(1 << t.width))
 
     lines = []
-    kinds = len(k.public) + (1 if k.ctor_params or k.generic else 0)
+    made = lined(k) if not k.generic else k.ctors
+    kinds = len(k.public) + len(made)
     for _ in range(steps if kinds else 0):
         i = rng.randrange(kinds)
         words = [str(i)]
-        for _, t in (k.public[i].params if i < len(k.public) else k.ctor_params):
+        for _, t in (k.public[i].params if i < len(k.public) else made[i - len(k.public)].params):
             if isinstance(t, ClassT):
                 words += [number(ct) for _, ct in t.params()]
+            elif isinstance(t, BytesT) and i == len(k.public):     # a constructor's: often of a length it may test for
+                n = rng.randrange(12) if rng.random() < 0.5 else rng.randrange(48)
+                words.append(bytes(rng.randrange(256) for _ in range(n)).hex() or "-")
+            elif isinstance(t, BytesT) and t.bounds:      # as many bytes as the bounds allow
+                n = rng.randrange(t.bounds[0], min(t.bounds[1], t.bounds[0] + 48) + 1)
+                words.append(bytes(rng.randrange(256) for _ in range(n)).hex() or "-")
             elif isinstance(t, BytesT):
                 n = t.fixed if t.fixed else rng.randrange(48)
                 words.append(bytes(rng.randrange(256) for _ in range(n)).hex() or "-")
