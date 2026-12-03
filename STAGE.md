@@ -110,5 +110,5 @@ The prover's own directories keep their old names; `tools/proofs.sh` maps them.
 The same as `6-parts`, and one thing more: Lean's module system, which keeps a body sealed. That
 adds no new trust: it is the same Lean that checks the proofs.
 
-`tools/prover` is the prover at strong-domain-driven-design's a4de40f, with the collection change
-that strong-domain-driven-design took in as its item 45 (f).
+`tools/prover` is the prover at strong-domains's a4de40f, with the collection change
+that strong-domains took in as its item 45 (f).

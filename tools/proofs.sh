@@ -14,7 +14,7 @@
 # CLAIMs that cannot be run) and D.claims-proof.lean (the proof of those claims). The prover's own
 # directories keep its old names (claims/ for the Lean, proofs/ for the C++); only this maps them.
 #
-# tools/prover is a copy of the prover of strong-domain-driven-design, at a4de40f, where it is made
+# tools/prover is a copy of the prover of strong-domains, at a4de40f, where it is made
 # and tested.
 #
 # Needs Lean 4.36.0 (tools/lean.sh fetches it into .tools/) and a Python with libclang (pixi
