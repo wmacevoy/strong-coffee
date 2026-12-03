@@ -18,8 +18,8 @@ make counterexamples                  # the inputs that break each rule, run
    what it may write has no second name;
 3. **prove** each domain (`tools/prover`): from the C++ alone it is worked out what is owed, that
    no method commits a memory error and every one keeps the invariant, for every input; a proof
-   of that, written in Lean (`src/strong/*.claims.lean`), is checked by Lean and audited, trusted
-   for nothing. A domain's *claims* (`src/strong/*.proof.cpp`, tests that loop over every 32-bit
+   of that, written in Lean (`src/strong/*.proof.lean`), is checked by Lean and audited, trusted
+   for nothing. A domain's *claims* (`src/strong/*.claims.cpp`, tests that loop over every 32-bit
    number and so could never be run) are proved the same way, and first run at small bounds.
 
 ## What was found
@@ -29,9 +29,9 @@ make counterexamples                  # the inputs that break each rule, run
 ```
 proofs: FAIL: 5 found:
 compile: FAIL: src/strong/vend.h
-FAIL: Credit: a proof does not hold (claims/CreditClaims.lean)
-FAIL: PodRack: a proof does not hold (claims/PodRackClaims.lean)
-FAIL: WaterTank: a PROVE of proofs/WaterTank.proof.cpp is not proved: run at small bounds, it is false, ...
+FAIL: Credit: a proof does not hold (proofs/CreditProof.lean)
+FAIL: PodRack: a proof does not hold (proofs/PodRackProof.lean)
+FAIL: WaterTank: a HOLDS of claims/WaterTank.claims.cpp is not proved: run at small bounds, it is false, ...
 FAIL: vend_checked: the prover stopped (build/proofs/vend_checked.log)
 ```
 
@@ -70,8 +70,8 @@ is about every line of `coffee.cpp`.
 ## A proof of the set
 
 A domain is a set of classes and functions; the simplest is one of either, and `vend` is a
-function. Each class and function is proved alone, and a proof file may also claim what they do
-together: it is of its own domain and of every domain proved before it. `vend_checked.proof.cpp`
+function. Each class and function is proved alone, and a claims file may also claim what they do
+together: it is of its own domain and of every domain proved before it. `vend_checked.claims.cpp`
 says, besides what `vend` answers, that a machine just filled sells any drink the credit covers:
 it makes a `Credit`, a `PodRack` and a `WaterTank`, puts in a coin, and asks `vend`.
 

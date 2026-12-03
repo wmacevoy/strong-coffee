@@ -11,7 +11,7 @@ It writes no C and nothing that ships.  For a class C in ordinary C++ it writes,
   COwed.lean    WHAT MUST BE PROVEN, as one statement, `C.Owed`: every method is safe (never `none`)
                 from any state that satisfies the invariant, and leaves the invariant true.  It
                 imports the model and nothing written by hand, so nothing written by hand can
-                change what it says.  A proof of it is `C.Claims.owed` in CClaims.lean, written by a
+                change what it says.  A proof of it is `C.Proof.owed` in CProof.lean, written by a
                 person or an agent, and trusted for nothing: Audit.lean checks it (see there)
   CDiff.lean, C_diff.cpp   the model and the C++ driven by the same numbers, to compare what they print
 
@@ -47,8 +47,23 @@ def main():
     ap.add_argument("--as", dest="as_name", help="with --class or --function: the name it is proved under, if not its own")
     ap.add_argument("--uses", action="append", default=[], metavar="FILE:CLASS",
                     help="with --class: a class its methods take as a parameter, read from its own file")
+    ap.add_argument("--buffer", action="append", default=[], metavar="FILE:TYPE:DATA:LEN",
+                    help="a type of the program's that is a buffer of bytes it owns: made from its length, DATA() "
+                         "where its bytes are and LEN() their number (read by a person, and trusted)")
+    ap.add_argument("--outside", action="append", default=[], metavar="NAME:WHAT:...",
+                    help="a function outside the program, called by its contract: NAME:file:PATH, "
+                         "NAME:reads|writes:PARAM:COUNT, NAME:gives:LO:HI (trusted: that it keeps it)")
+    ap.add_argument("--defined", help="FILE: a source file where the class's methods are defined, outside it")
+    ap.add_argument("--only", help="M1,M2,...: of a class that says no invariant, read these methods and no others "
+                                    "(what is owed of them is then owed from any state)")
+    ap.add_argument("--uses-option", action="append", default=[], metavar="CLASS:only:M1,M2|CLASS:defined:FILE",
+                    help="what a class it uses is read with, as its own from/ file says")
+    ap.add_argument("--includes", action="append", default=[], metavar="FILE",
+                    help="a header of that program the class is written with, included whole before it: compiled, not read")
     ap.add_argument("--needs", action="append", default=[], metavar="FILE:NAME",
                     help="with --class: a name for a type or a number that it is written with, read from its own file")
+    ap.add_argument("--declares", action="append", default=[], metavar="NAME:ends|throws",
+                    help="that method or constructor may end the process, or throw: what is not declared is owed never to")
     ap.add_argument("--invariant-may-be-absent", action="store_true",
                     help="a class with no `bool invariant() const` claims nothing of its state (for a class that cannot be changed)")
     ap.add_argument("-o", "--out", default="prover/gen")
@@ -57,6 +72,31 @@ def main():
     args = ap.parse_args()
 
     OPTIONS["no_invariant"] = args.invariant_may_be_absent
+    OPTIONS["only"] = set(args.only.split(",")) if args.only else None
+    OPTIONS["defined"] = args.defined
+    OPTIONS["includes"] = args.includes
+    OPTIONS["of"] = {}
+    for u in args.uses_option:
+        cls, what, value = u.split(":", 2)
+        OPTIONS["of"].setdefault(cls, {})[what] = set(value.split(",")) if what == "only" else value
+    for o in args.outside:
+        name, what, *rest = o.split(":")
+        f = OPTIONS["outside"].setdefault(name, {"reads": [], "writes": [], "keeps": [], "gives": None, "file": None,
+                                                 "index": len(OPTIONS["outside"])})
+        if what == "file":
+            f["file"] = ":".join(rest)
+        elif what in ("reads", "writes") and len(rest) == 2:
+            f[what].append((rest[0], rest[1]))
+        elif what == "keeps" and len(rest) == 1:
+            f["keeps"].append(rest[0])
+        elif what == "gives" and len(rest) == 2:
+            f["gives"] = (rest[0], rest[1])
+        else:
+            raise SystemExit("prooc: --outside %s: not NAME:file:PATH, NAME:reads|writes:PARAM:COUNT or NAME:gives:LO:HI" % o)
+    for b in args.buffer:
+        bpath, name, data, length = b.rsplit(":", 3)
+        OPTIONS["buffers"][name] = (data, length)
+        OPTIONS.setdefault("buffer_files", []).append((bpath, name))
     configure_libclang()
     index = ci.Index.create()
     builtin = probe([os.environ.get("CC", "cc"), "-print-resource-dir"], "-resource-dir") \
@@ -67,7 +107,7 @@ def main():
     written = []
     for path in args.sources:
         flags = ["-x", "c++", "-std=" + args.std, "-Wno-pragma-once-outside-header",
-                 "-iquote" + os.path.dirname(os.path.abspath(path)),     # its own directory for "...": never for <...>, as a compiler has it (gosh has a time.h)
+                 "-iquote" + os.path.dirname(os.path.abspath(path)),     # its own directory for "...": never for <...>, as a compiler has it (a program may have a header named as the system's is: time.h)
                  "-I" + os.path.join(os.path.dirname(os.path.abspath(__file__)), "model")] + builtin
         qual = None
         if wanted:
@@ -101,6 +141,7 @@ def main():
             classes = [c for c in classes if c.spelling == wanted]
         for c in classes:
             k = reader.read(c)      # all that is refused is refused here: what follows writes
+            k.declared = declared(k, args.declares) if (not wanted or c.spelling == wanted) else {}
             k.qual = qual or k.name
             if wanted and args.as_name:
                 k.name = args.as_name       # the Lean names and the files; the C++ is written with k.qual
@@ -114,6 +155,26 @@ def main():
         open(os.path.join(args.out, name), "w").write(text)
         print("prooc: %s/%s" % (args.out, name))
     return 0
+
+
+def declared(k, said):
+    """What the class's own file of options declares may end the process or throw, by name: each
+    NAME:ends or NAME:throws a method or a constructor that can, so that a declaration never says
+    what is not so. A way in for code that is not proved (a `_checked` name, which tests with
+    STRONG_CHECK) is declared by its name. What can and is not declared is owed never to."""
+    out = {}
+    for d in said:
+        name, _, kind = d.rpartition(":")
+        if kind not in ("ends", "throws"):
+            raise Unsupported("declared: %s: not NAME:ends or NAME:throws" % d)
+        ms = [m for m in k.public if m.name == name] + [c for c in k.ctors if c.name == name]
+        if not ms:
+            raise Unsupported("declared: %s %s, and %s has no method or constructor of that name" % (kind, name, k.name))
+        if not any(getattr(m, kind, False) for m in ms):
+            raise Unsupported("declared: %s %s, and nothing in it can (no %s): a declaration that says nothing is refused"
+                              % (kind, name, "assert, exit or abort" if kind == "ends" else "throw"))
+        out.setdefault(name, set()).add(kind)
+    return out
 
 
 if __name__ == "__main__":
