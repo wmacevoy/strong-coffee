@@ -90,8 +90,7 @@ array. It refuses any other loop in an invariant.
 ## What a law cannot yet be
 
 In the C++ a claim is `CLAIM( name ) { HOLDS( ... ); }`: it says what holds, and the Lean proves it.
-It speaks only of
-values the claim makes (`Credit c;`), not of every value that keeps the invariant. So the laws are
+It speaks only of values the claim makes (`Credit c;`), not of every value that keeps the invariant. So the laws are
 written in Lean, by hand. To write them in C++, the prover would need two things:
 - to read `for ( Credit c : every<Credit>() )` as "every value with the invariant";
 - to generate the laws' statements from it.
