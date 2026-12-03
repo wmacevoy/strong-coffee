@@ -39,7 +39,7 @@ methods. It never copies a part or hands it on. So:
 
 - each part is still proved **alone**, and knows nothing of the others or of drinks;
 - the machine is proved from what each part's methods do. That a part keeps its own rule is taken
-  from the part's proof, not proved again (`Machine.claims.lean` imports `CreditClaims` and the
+  from the part's proof, not proved again (`Machine.proof.lean` imports `CreditProof` and the
   others);
 - the machine's invariant is each part's own, and then the machine's: `change <= 1000 - balance`.
 
@@ -54,4 +54,5 @@ meant.
 What is **not** proved: that the edge prints the right words, and that it hands `buy` the right
 price for a slot. Those are tested.
 
-`tools/prover` is the prover at strong-domain-driven-design's a4de40f, the first that proves a part.
+`tools/prover` is strong-domains' prover from its branch `strong/batch-1201-claims`, the same copy
+as `7-claims`. The first prover that proved a part was strong-domains' a4de40f.
