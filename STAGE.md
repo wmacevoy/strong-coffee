@@ -54,4 +54,4 @@ meant.
 What is **not** proved: that the edge prints the right words, and that it hands `buy` the right
 price for a slot. Those are tested.
 
-`tools/prover` is the prover at strong-domain-driven-design's a4de40f, the first that proves a part.
+`tools/prover` is the prover at strong-domains's a4de40f, the first that proves a part.
