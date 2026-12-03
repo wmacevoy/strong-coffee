@@ -121,16 +121,14 @@ Every line is safe, so nothing else can change `count`.
 
 ## 4. `4-errors`: for every input
 
-(`PROOF`/`PROVE` here; `CLAIM`/`HOLDS` from `7-claims`)
-
 ```cpp
-PROOF( a_drink_is_sold_exactly_when_it_is_paid_for_and_can_be_made )
+CLAIM( a_drink_is_sold_exactly_when_it_is_paid_for_and_can_be_made )
 {
   for ( uint32_t credit : all<uint32_t>() )
     for ( uint32_t price : all<uint32_t>() )
       for ( uint32_t pods : all<uint32_t>() )
         for ( uint32_t water : all<uint32_t>() )
-          PROVE( Strong::vend_checked( credit, price, pods, water ) != 0
+          HOLDS( Strong::vend_checked( credit, price, pods, water ) != 0
                  || ( credit >= price && pods > 0 && water >= 250 ) );
 ```
 
@@ -155,7 +153,7 @@ A failed proof says *where*. One input says *it's the code*: `make counterexampl
 ## A claim about the set
 
 ```cpp
-PROOF( a_full_machine_sells_whenever_the_credit_covers_the_price )
+CLAIM( a_full_machine_sells_whenever_the_credit_covers_the_price )
 {
   for ( uint32_t coin : all<uint32_t>() )
     for ( uint32_t price : all<uint32_t>() )
@@ -164,7 +162,7 @@ PROOF( a_full_machine_sells_whenever_the_credit_covers_the_price )
         Strong::PodRack rack;
         Strong::WaterTank tank;
         credit.insert_checked( coin );
-        PROVE( Strong::vend_checked( credit.getBalance_checked(), price,
+        HOLDS( Strong::vend_checked( credit.getBalance_checked(), price,
                  rack.podsIn_checked( slot ), tank.getLevel_checked() ) == 0
                || credit.getBalance_checked() < price );
       }
