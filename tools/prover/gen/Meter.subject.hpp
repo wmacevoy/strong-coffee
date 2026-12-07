@@ -13,6 +13,9 @@ namespace Strong { struct caller { caller() {} }; }
 #endif
 namespace Strong { template <typename Iterator, typename Of = void> class subarray { Iterator first; uint64_t count; public: subarray( Iterator a, uint64_t n ) : first( a ), count( n ) {} uint64_t size() const { return count; } typename std::iterator_traits<Iterator>::value_type at( uint64_t i ) const { PROOC_INSIDE( i < count ); return *( first + i ); } }; }
 namespace Strong { template <uint64_t N, typename Of = void> class fixed { const unsigned char* first; public: explicit fixed( const unsigned char* a ) : first( a ) {} uint64_t size() const { return N; } unsigned char at( uint64_t i ) const { PROOC_INSIDE( i < N ); return first[i]; } }; }
+#ifndef THROWS
+#define THROWS( ... ) noexcept( false )
+#endif
 #ifndef STRONG_CHECK
 #define STRONG_CHECK( condition, from ) prooc_pre( condition )
 #endif
@@ -26,15 +29,15 @@ private:
   uint32_t most;
 
 public:
-  Meter();
-  uint32_t add( uint32_t n );
-  uint32_t value( void ) const;
+  Meter() noexcept;
+  uint32_t add( uint32_t n ) noexcept;
+  uint32_t value( void ) const noexcept;
   bool invariant() const { return reading <= most; }
 };
 /* defined in meter.cc: */
 using namespace Split;
-Meter::Meter() : reading( 0 ), most( 1000 ) {}
-uint32_t Meter::add( uint32_t n )
+Meter::Meter() noexcept : reading( 0 ), most( 1000 ) {}
+uint32_t Meter::add( uint32_t n ) noexcept
 {
   if ( n > most - reading ) {
     reading = most;
@@ -43,7 +46,7 @@ uint32_t Meter::add( uint32_t n )
   }
   return reading;
 }
-uint32_t Meter::value( void ) const
+uint32_t Meter::value( void ) const noexcept
 {
   return reading;
 }

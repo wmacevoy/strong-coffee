@@ -12,36 +12,36 @@ theorem new_safe : PodRack.new.isSome := by simp [PodRack.new, Prooc.set_of_lt]
 theorem new_inv : ∀ (me : PodRack), PodRack.new = some me → Inv me := by
   intro me h; simp [PodRack.new, Prooc.set_of_lt] at h; subst h; simp [Inv, PodRack.raw]
 
-theorem podsIn_checked_safe : ∀ (me : PodRack) (slot : BitVec 32), Inv me → (PodRack.podsIn_checked me slot).isSome := by
+theorem podsIn_safe : ∀ (me : PodRack) (slot : BitVec 32), Inv me → (PodRack.podsIn me slot).isSome := by
   intro me slot _
-  simp only [PodRack.podsIn_checked]
+  simp only [PodRack.podsIn]
   split
   · simp
   · have hk : slot.toNat < 4 := by bv_omega
     simp [Prooc.get_of_lt, hk]
 
-theorem podsIn_checked_same : ∀ (me : PodRack) (slot : BitVec 32) (me' : PodRack) (r : BitVec 32),
-    PodRack.podsIn_checked me slot = some (me', r) → me' = me := by
+theorem podsIn_same : ∀ (me : PodRack) (slot : BitVec 32) (me' : PodRack) (r : BitVec 32),
+    PodRack.podsIn me slot = some (me', r) → me' = me := by
   intro me slot me' r h
-  simp only [PodRack.podsIn_checked] at h
+  simp only [PodRack.podsIn] at h
   split at h
   · simp at h; exact h.1.symm
   · have hk : slot.toNat < 4 := by bv_omega
     simp [Prooc.get_of_lt, hk] at h; exact h.1.symm
 
-theorem take_checked_safe : ∀ (me : PodRack) (slot : BitVec 32), Inv me → (PodRack.take_checked me slot).isSome := by
+theorem take_safe : ∀ (me : PodRack) (slot : BitVec 32), Inv me → (PodRack.take me slot).isSome := by
   intro me slot _
-  simp only [PodRack.take_checked]
+  simp only [PodRack.take]
   split
   · simp
   · have hk : slot.toNat < 4 := by bv_omega
     simp [Prooc.get_of_lt, Prooc.set_of_lt, hk]
     split <;> simp
 
-theorem take_checked_inv : ∀ (me : PodRack) (slot : BitVec 32) (me' : PodRack) (r : BitVec 8),
-    Inv me → PodRack.take_checked me slot = some (me', r) → Inv me' := by
+theorem take_inv : ∀ (me : PodRack) (slot : BitVec 32) (me' : PodRack) (r : BitVec 8),
+    Inv me → PodRack.take me slot = some (me', r) → Inv me' := by
   intro me slot me' r hinv h
-  simp only [PodRack.take_checked] at h
+  simp only [PodRack.take] at h
   split at h
   · simp at h; rw [← h.1]; exact hinv
   · have hk : slot.toNat < 4 := by bv_omega
@@ -56,19 +56,19 @@ theorem take_checked_inv : ∀ (me : PodRack) (slot : BitVec 32) (me' : PodRack)
       simp only [Inv] at hinv ⊢
       rcases hcases with rfl | rfl | rfl | rfl <;> simp at hz ⊢ <;> bv_omega
 
-theorem restock_checked_safe : ∀ (me : PodRack) (slot pods : BitVec 32), Inv me → (PodRack.restock_checked me slot pods).isSome := by
+theorem restock_safe : ∀ (me : PodRack) (slot pods : BitVec 32), Inv me → (PodRack.restock me slot pods).isSome := by
   intro me slot pods _
-  simp only [PodRack.restock_checked]
+  simp only [PodRack.restock]
   split
   · simp
   · have hk : slot.toNat < 4 := by bv_omega
     simp [Prooc.get_of_lt, Prooc.set_of_lt, hk]
     split <;> simp
 
-theorem restock_checked_inv : ∀ (me : PodRack) (slot pods : BitVec 32) (me' : PodRack) (r : BitVec 8),
-    Inv me → PodRack.restock_checked me slot pods = some (me', r) → Inv me' := by
+theorem restock_inv : ∀ (me : PodRack) (slot pods : BitVec 32) (me' : PodRack) (r : BitVec 8),
+    Inv me → PodRack.restock me slot pods = some (me', r) → Inv me' := by
   intro me slot pods me' r hinv h
-  simp only [PodRack.restock_checked] at h
+  simp only [PodRack.restock] at h
   split at h
   · simp at h; rw [← h.1]; exact hinv
   · have hk : slot.toNat < 4 := by bv_omega
@@ -85,8 +85,8 @@ theorem restock_checked_inv : ∀ (me : PodRack) (slot pods : BitVec 32) (me' : 
 
 /-- Everything owed. -/
 theorem owed : PodRack.Owed :=
-  { new_safe, new_inv, podsIn_checked_safe, podsIn_checked_same, take_checked_safe, take_checked_inv,
-    restock_checked_safe, restock_checked_inv }
+  { new_safe, new_inv, podsIn_safe, podsIn_same, take_safe, take_inv,
+    restock_safe, restock_inv }
 
 end Proof
 end PodRack

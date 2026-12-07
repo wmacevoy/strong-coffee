@@ -11,7 +11,7 @@ for [Lean 4](https://lean-lang.org), and refuses a class whose boundary leaks. N
 them, and an audit checks them against what the C++ owes.
 
 ```sh
-LEAN=/path/to/lean pixi run ./prover/SUBJECT=prover/sample prove.sh Gauge Tally Zeros Bits Ration Fuse Frame Stamp Histogram frame_begins Checksum Percent Dial Score Shelf Board bounded_of bounded_checked_of Tank   # generate, check, audit, compare (10 s)
+LEAN=/path/to/lean pixi run ./prover/SUBJECT=prover/sample prove.sh Gauge Tally Zeros Bits Ration Fuse Frame Stamp Histogram frame_begins Checksum Percent Dial Score Shelf Board bounded_of Tank   # generate, check, audit, compare (10 s)
 LEAN=/path/to/lean pixi run python prover/test_prooc.py                # 49 refusals, 37 ways to be wrong, the rule for code that is not proved (9 minutes)
 ```
 
@@ -203,7 +203,13 @@ comparison is compiled with is the class's own. So two parts' classes of one nam
 
 **A function that is not a method** (`from/C` with the word `function`) is read as a class with no
 state and one method, `call`: what is owed of it is that it ends and commits no memory error, for
-every argument.
+every argument. `from/C` may name it with its namespaces, `FILE function Measure::imp::greater`,
+where two functions have one spelling; C is then the domain's name. **A function may call a
+function of the set** (since 2026-12-04, `sample/calls/greater.h`): `uses U`, where `from/U` says
+`function`, and the call is the call of U's model, on its one state, with what U expects of its
+caller, or may throw, owed at the call as at a method's. `Measure::greater`, the boundary, calls
+`Measure::imp::greater`, the implementation; its `from/` file says `uses Bounds` too, for what the
+text it calls is written with.
 
 **What a method expects of its caller is said by a type.** A parameter may be a value of another
 class read here (`from/C` has a further line, `uses U`). What is owed of the method is then owed
@@ -249,23 +255,34 @@ where it stands, from its file's own `#include <cassert>`, whose standard header
 it: `sample/made/latch.h`, since 2026-11-28), and `exit( n )`,
 `_exit`, `_Exit` and `abort()`, anywhere in a method's body. Its model gives back that the process
 ended, and nothing is owed of the state it leaves, since nothing of the program runs after it; what
-follows it may rest on it, as on a `STRONG_CHECK`. Just before an end, a call of the system's whose
+follows it may rest on it. Just before an end, a call of the system's whose
 arguments are literals (`fprintf( stderr, "..." );`) is passed over: it says why, and reads nothing
 of the program's. An assert compiled away (`NDEBUG`) is refused: what follows would rest on a test
 not made. The comparison stops where the C++ ends, and both say so (`model/Fuse.hpp`). **Not yet:**
-an end in a constructor, a throw or an end in a class template, a call of a method that may throw
-or end, and `try`.
+an end in a constructor, a throw or an end in a class template, a call of a method that may end
+the process, and `try`.
+
+**A call of a method that may throw** (since 2026-12-04, `sample/thrown/pile.h`). Nothing is caught:
+what it throws, its caller throws, with the state as the call left it. So the caller is a method
+that may throw, and, as for a throw of its own, is owed never to unless it is declared:
+`smaller` gives the pile two numbers before asking for the least, declares nothing, and is proved
+never to throw; `least_or_throw` may give it none, and declares the throw. Such a call is read where
+its throw can be passed on: as `return call;`, `T x = call;`, or a statement of its own, and not
+inside an expression, a loop, or a branch of more than one statement. It may be a call on a part
+(since 2026-12-07): `Lowest` (`sample/thrown/lowest.h`) has a `Pile`, and its `least` calls the part's and declares the throw.
 
 **What may end the process or throw is declared** (since 2026-11-28; the owner: "declare all
-throws/exits (uncatchable throw)"). A class's `from/C` (or `declares/C`, for one of `model/`) says,
-one line each, `ends NAME: why` or `throws NAME: why`, of a method or a constructor (by its name in
-what is owed: `new`, `new_s`, ...). The why is required: a declaration is a decision, and says what
-it is for. What can end or throw and is not declared is owed never to: `NAME_never_ends`,
+throws/exits (uncatchable throw)"). What may throw says so in its declaration, where `noexcept`
+would stand: `THROWS( E, ... )` (`trusted/throws.h`; REQUIREMENTS_v5, since 2026-12-04), read from
+the text as `pre` is. What may end the process is declared in a class's `from/C` (or `declares/C`,
+for one of `model/`), one line each, `ends NAME: why`, of a method or a constructor (by its name in
+what is owed: `new`, `new_s`, ...); the why is required: a declaration is a decision, and says what
+it is for. A `throws` line there is refused (under `STRONG_ABI=v4`, which reads a program written by
+v4's rule, it is read as before). What can end or throw and is not declared is owed never to: `NAME_never_ends`,
 `NAME_never_throws`. So an `assert` that is not declared is no longer a test run when the program
 runs but a statement proved of every call (`sample/made/latch.h`: `see`'s is declared, `mark`'s is
 proved). A declaration of a name the class does not have, or of a method that cannot do what it
-says, is refused, so a declaration never says what is not so. A `_checked` way in, which tests what
-code that is not proved hands it (`STRONG_CHECK`), is declared by its name.
+says, is refused, so a declaration never says what is not so.
 
 **A constructor that tests and throws** (since 2026-11-27, `sample/made/mark.h`). Besides assigning
 each field, a constructor's body may test what it is given and throw (`if ( c ) throw E( ... );`,
@@ -349,6 +366,17 @@ beside it, which says the same there and is easier to prove (`sample/made/seats.
 invariant counts the seats taken, and `full`'s assert is proved never to fail from it). Refused:
 in a constructor, across two arrays, and a range whose end is negative or signed.
 
+**A collection kept in order** (since 2026-12-02, on main 2026-12-07; `sample/made/line.h`). An
+invariant may be more than one condition: any number of `if ( !( c ) ) return false;`, then a last
+`return c;`. Among them, after a guard `count <= N` with N an array field's length, a loop over
+neighbours, written exactly `for ( T i = 1; i < count; i++ ) if ( !( a[i - 1] < a[i] ) ) return
+false;` (or `<=`), of an array of unsigned numbers counted by an unsigned field. It is `Prooc.Sorted`
+in the model, which also gives the array's **view**, what it holds as a list (`view_a`, its length
+and its elements), and **the bridge**, proved once in `Prooc.lean` for any transitive order: the
+loop holds iff the view is `Pairwise`. So a proof says what a method does to the collection by what
+it does to the list. Any other loop in an invariant is refused. `Line` is 64 tickets in order; its
+laws (`proofs/LineProof.lean`, `Laws`) are said of its view.
+
 **A buffer of the program's own type** (since 2026-11-27): `from/C` says `buffer FILE TYPE DATA
 LEN` of a type of the program's that is bytes it owns, made of their number, `DATA()` where they
 are and `LEN()` how many. The prover does not read that type (it holds a pointer and calls the
@@ -419,7 +447,12 @@ if it keeps it. A precondition broken is thus one more thing that cannot happen,
 outside an array, and the blame falls on the caller's proof (`sample/stats/grade.h`). A method that
 anything outside the proved classes calls is still trusted to be called rightly: what is owed of
 it says so, by the `_pre` it is given. A value of another class may be made inside a method, as a
-local, `U name( arguments );`, outside any loop, and handed to a method of this class.
+local, `U name( arguments );`, outside any loop, and handed to a method of this class. It may be
+changed by its own public methods, as statements, handed numbers (`bounds.add( a );`), in the
+body's own statements, not in a loop or in a branch of more than one statement (which becomes a
+function of its own): the local becomes what each call leaves it,
+and what each method expects of its caller is owed there (`sample/local/bounds.h`, since
+2026-12-04: a function that makes a `Bounds`, gives it two numbers, and asks for the greatest).
 
 The library that reads the C++ does not know `pre`. So the generator reads the text with `pre(...)`
 as nothing, finds each condition by its words, and writes it again as the first statement of its
@@ -444,16 +477,30 @@ constructor's precondition where it makes one. The names such a class is written
 `from/C` says `needs FILE NAME` for each.
 
 **Code that is not proved** cannot be shown to keep a precondition, so it may not call anything
-that says one. It comes in by what expects nothing: `bounded_checked<a, b, type>` is made from any
-number and tests it when the program runs, `STRONG_CHECK( condition, from );`; a method named
-`_checked` takes one, makes the bounded number of it, and calls the method that expects that
-(`Tank::fill_checked`). **A test that fails ends the process**: it says which line called and what
-was expected, and aborts (`trusted/caller.h`). "a failed run-time check is a process kill
-with a single caller stack trace (who called this) --- not a catchable exception" (the client,
-2026-11-18). So code that is not proved hands over only what it has itself made right. A
-`STRONG_CHECK` is read as a `pre` is: the rest of the body may rest on it, since nothing runs
-after it otherwise; what differs is that anything may call it. Only a `_checked` constructor or
-method may have one, as its first statements.
+that says one: a `pre` is only in `imp`, where callers are proved (REQUIREMENTS_v5 SHAPE-4). It
+comes in by what expects nothing, and what it needs tested is tested by the type it hands over.
+A type whose constructor expects something says a second way to make one, `static C checked( ... )
+THROWS( E )`: its body tests, each `if ( condition ) { throw E(); }`, then makes one by the
+constructor from what it was given, `return C( ... );` (`trusted/bounded.h`, `bounded_of::checked`;
+the owner, 2026-12-04, of two ways to make one: "B. I would call the factory ::checked"). It is read
+as one more constructor, which may throw: what is owed of it is owed for everything it is given, so
+its tests are proved to be at least what the constructor expects. `sample/weak/outside.h` fills a
+`Tank` with `Level::checked( n )`, and catches `out_of_bounds`. An exception is a class on
+`std::exception` that allocates nothing, and says only what it is. `STRONG_CHECK`, which ended the
+process, is refused (read under `STRONG_ABI=v4` only).
+
+**The ABI says what it throws, and takes no raw pointer** (since 2026-12-05; REQUIREMENTS_v5
+SHAPE-4). A public method, constructor or function that says no `pre`, outside a namespace `imp`,
+is the ABI: code that is not proved may call it. The reader refuses one whose declaration says
+neither `noexcept` nor `THROWS( E, ... )`, and one that takes or gives a raw pointer: a pointer's
+type says nothing of how many bytes are there, and a window's does (`trusted/subarray.h`;
+`sample/view/envelope.h`, `Checksum` in `sample/wire/frame.h`). A class another uses is asked this
+where it is proved itself. A class read where it stands, in a program whose text is not shaped
+here, says so in `from/C` (or `declares/C`), `stands WHY`: its ABI is that program's as written, so
+each raw pointer in it is said, and not refused, and what is proved says it stands, and why (the
+owner, 2026-12-05: the samples shaped as such code is, `Mark`, `Keeper`, `Label`, `Opener`, `Inbox`,
+`Holder`, `Digits`, `frame_begins`, `Stamp`, are marked; the rest take a window). Nothing of this
+is asked under `STRONG_ABI=v4`.
 `ingress.py CLASS...` is the rule: every line under `SUBJECT` that is not one of the proved
 classes is code that is not proved, and the program is refused if such a line makes a value whose
 constructor says `pre`, or calls a method that does. It is part of proving, as a type error is part
@@ -461,22 +508,15 @@ of compiling. It reads words, not meanings (it says how in its head): it can ref
 another class's method of the same name, and cannot see a value made through a name it was not told.
 
 **What is left to make strong is said.** Each run of `ingress.py` lists every line of code that is
-not proved which uses a way in: "the point is to make it strong, and weak code is evident. any
-call to _checked better not need it." (the client, 2026-11-18) A test there is a tripwire, not a
-gate: it should never fail, and each is a place still to be made strong.
-
-**By a `_checked` name, and by no other.** Code that is not proved calls a proved function or
-method only by a name that ends `_checked`, even where nothing can fail: "weak domains can only
-call _checked versions, even if those versions cannot fail." (the client, 2026-11-18) A method
-that expects nothing and is called only from outside is then simply named so. `ingress.py` refuses
-any other call, and its list of the ways in used is every place the two kinds of code meet.
+not proved which names what is proved: "the point is to make it strong, and weak code is evident."
+(the client, 2026-11-18) Each is a place still to be made strong. Under REQUIREMENTS_v4 these were
+the `_checked` names, and no other name was let through; v5 has no `_checked` (`STRONG_ABI=v4` reads
+a program written by v4's rule, as gosh is until it moves).
 
 **Where what is proved stands.** With `STRONG=dir`, `ingress.py` also holds that what is proved is
 under that directory and in the namespace of its name (`strong/`, `Strong`), and that nothing else
-with a body is: so where a line stands says whether it is proved. And the generator refuses a
-proved method, other than one named `..._checked`, that takes, makes or calls anything `_checked`:
-what is proved is called by what is proved, and tests nothing when the program runs.
-`sample/strong/` is such a directory; `sample/weak/outside.h` is code that is not proved.
+with a body is, but an exception that only says what it is: so where a line stands says whether it
+is proved. `sample/strong/` is such a directory; `sample/weak/outside.h` is code that is not proved.
 
 **What a proof takes as given of the program around it is looked for.** A class is proved alone,
 one method at a time. That is all that is owed only if the rest of the program lets it be, and no
@@ -520,10 +560,9 @@ N bytes are there (gosh: `src/meetup/sealed.h`, where the length has just been f
 
 **Not yet:** a class that uses a template at a signed or a floating type (the template is proved of
 those; the classes that use it are read with unsigned numbers only); arithmetic on a T;
-a precondition that reads an array or calls a method; one of a function or method that
-a class other than its own calls (but for a constructor); a part of a class template, or in one,
+a precondition that reads an array or calls a method; a part of a class template, or in one,
 and a part handed to a method or one of its methods handed a part or a view,
-calls to a function, a reference parameter (so a function cannot
+a reference parameter (so a function cannot
 give back more than one number), a local array, bases and `virtual`, `switch`, `std::string`. A
 class named as something of Lean's own (`Sum`, `List`) does not compile there, and fails loudly.
 
@@ -589,6 +628,12 @@ their classes, each once, and call their functions (`sample/set/`: `claims/Jar.c
 jars and calls `fits`). Each class and function is still proved alone; the claims file is where
 what they do together is claimed. A function is called in a condition or to make what a method is
 handed, not as a statement, since what it gives would be kept nowhere.
+
+**A call that may throw, in a claim** (since 2026-12-07, `claims/Pile.claims.cpp`). A claim may call
+a method, or a function of the set, that may throw: it owes that the call gives, and does not
+throw, as a claim that is run fails where a call throws. So `p.least()` is claimed where a number
+was given first; claimed of a new `Pile`, it is not proved. What is thrown, and when, is not yet
+said in a claim (no `try` is read).
 
 **Not yet:** arithmetic in a condition; a method's result kept
 in a variable; a class with floats

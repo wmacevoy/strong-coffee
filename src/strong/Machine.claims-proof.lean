@@ -18,18 +18,18 @@ theorem owed : MachineClaims.Owed where
     · -- a coin the credit takes
       rcases hv with rfl | rfl | rfl | rfl <;> rcases hk with rfl | rfl | rfl | rfl <;>
       · simp [Machine.new, Credit.new, PodRack.new, WaterTank.new, PodRack.raw, Prooc.set_of_lt, Prooc.get_of_lt,
-          Machine.insert_checked, Credit.insert_checked, Credit.getBalance_checked, Machine.getBalance_checked,
-          Machine.buy_checked, PodRack.podsIn_checked, WaterTank.getLevel_checked, PodRack.take_checked,
-          WaterTank.draw_checked, Credit.pay_checked, Machine.podsIn_checked, Machine.getLevel_checked]
+          Machine.insert, Credit.insert, Credit.getBalance, Machine.getBalance,
+          Machine.buy, PodRack.podsIn, WaterTank.getLevel, PodRack.take,
+          WaterTank.draw, Credit.pay, Machine.podsIn, Machine.getLevel]
         split <;> simp_all <;> bv_omega
     · -- any other coin: refused, and the credit stays 0
       have hb : ((¬coin = 5#32 ∧ ¬coin = 10#32) ∧ ¬coin = 25#32) ∧ ¬coin = 100#32 := by
         simp only [not_or] at hv; exact ⟨⟨⟨hv.1, hv.2.1⟩, hv.2.2.1⟩, hv.2.2.2⟩
       rcases hk with rfl | rfl | rfl | rfl <;>
       · simp [hb, Machine.new, Credit.new, PodRack.new, WaterTank.new, PodRack.raw, Prooc.set_of_lt, Prooc.get_of_lt,
-          Machine.insert_checked, Credit.insert_checked, Credit.getBalance_checked, Machine.getBalance_checked,
-          Machine.buy_checked, PodRack.podsIn_checked, WaterTank.getLevel_checked, PodRack.take_checked,
-          WaterTank.draw_checked, Credit.pay_checked, Machine.podsIn_checked, Machine.getLevel_checked]
+          Machine.insert, Credit.insert, Credit.getBalance, Machine.getBalance,
+          Machine.buy, PodRack.podsIn, WaterTank.getLevel, PodRack.take,
+          WaterTank.draw, Credit.pay, Machine.podsIn, Machine.getLevel]
         split <;> simp_all <;> bv_omega
 
 end Proof

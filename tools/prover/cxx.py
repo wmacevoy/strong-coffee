@@ -219,11 +219,13 @@ class Call(Node):
 @dataclass
 class OtherCall(Node):
     """A call of a public const method of `obj`, a value of another class (`klass`, a ClassT):
-    a parameter or a local, or (`field`) a field of this class that is such a value."""
+    a parameter or a local, or (`field`) a field of this class that is such a value; or (`fn`) a
+    function of the set, `obj` its domain, called on its one state."""
     obj: str
     klass: object
     method: object
     args: list
+    fn: bool = field(default=False, kw_only=True)
     field: bool = False
 
 
@@ -305,6 +307,18 @@ class ObjDecl(Node):
     klass: object
     args: list
     ctor: object = field(default=None, kw_only=True)
+    changed: bool = field(default=False, kw_only=True)     # a LocalDo changes it after: `let mut`
+
+
+@dataclass
+class LocalDo(Node):
+    """`x.method( args );`: a public method that is not const, of a local value of another class
+    (`klass`, a ClassT) made by its constructor in this body, as a statement. The local becomes what
+    the method leaves it; what it gives is kept nowhere."""
+    x: str
+    klass: object
+    method: object
+    args: list
 
 
 @dataclass
@@ -518,6 +532,8 @@ class Klass:
         # initializer list (`inits`), body, `pre`, words, and whether it throws. Its name is the
         # model's: `new` if it is the one, or takes nothing; else `new_` and its parameters' names.
         self.ctors = []
+        # `static C checked( ... )`, each a Method as a constructor is, that may throw; `makes`: the constructor it makes one by
+        self.factories = []
         self.only = False               # read for some methods only (`only`): no constructor is read
         self.handles = set()            # (only) fields that hold an outside function's own state: handed to it, not modelled
         self.inv = None

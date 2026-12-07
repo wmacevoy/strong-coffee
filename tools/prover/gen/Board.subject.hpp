@@ -13,6 +13,9 @@ namespace Strong { struct caller { caller() {} }; }
 #endif
 namespace Strong { template <typename Iterator, typename Of = void> class subarray { Iterator first; uint64_t count; public: subarray( Iterator a, uint64_t n ) : first( a ), count( n ) {} uint64_t size() const { return count; } typename std::iterator_traits<Iterator>::value_type at( uint64_t i ) const { PROOC_INSIDE( i < count ); return *( first + i ); } }; }
 namespace Strong { template <uint64_t N, typename Of = void> class fixed { const unsigned char* first; public: explicit fixed( const unsigned char* a ) : first( a ) {} uint64_t size() const { return N; } unsigned char at( uint64_t i ) const { PROOC_INSIDE( i < N ); return first[i]; } }; }
+#ifndef THROWS
+#define THROWS( ... ) noexcept( false )
+#endif
 #ifndef STRONG_CHECK
 #define STRONG_CHECK( condition, from ) prooc_pre( condition )
 #endif
@@ -29,7 +32,7 @@ private:
 public:
   explicit Score( uint32_t raw ) pre( raw <= MOST ) : value( raw ) {}
 
-  uint32_t number( void ) const { return value; }
+  uint32_t number( void ) const noexcept { return value; }
 
   bool invariant() const { return value <= MOST; }
 };
@@ -44,21 +47,21 @@ private:
   uint32_t marks;
 
 public:
-  Board() : seen(), marks( 0 ) {}
+  Board() noexcept : seen(), marks( 0 ) {}
 
-  void mark( Score s )
+  void mark( Score s ) noexcept
   {
     seen[s.number()] += 1;
     marks += 1;
   }
 
-  void mark_number( uint32_t n )
+  void mark_number( uint32_t n ) noexcept
   {
     Score s( n % 101 );
     mark( s );
   }
 
-  uint32_t times( Score s ) const { return seen[s.number()]; }
+  uint32_t times( Score s ) const noexcept { return seen[s.number()]; }
 
   bool invariant() const { return true; }
 };

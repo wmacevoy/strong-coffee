@@ -5,12 +5,12 @@ sold only when it is paid for and can be made, and then a pod, a cup of water an
 all taken. That rule was in the edge, `src/machine.cpp`, which is not proved:
 
 ```cpp
-switch ( Strong::vend_checked( credit.getBalance_checked(), prices[a], rack.podsIn_checked( a ), tank.getLevel_checked() ) ) {
+switch ( Strong::vend( credit.getBalance(), prices[a], rack.podsIn( a ), tank.getLevel() ) ) {
   case 0:
-    rack.take_checked( a );
-    tank.draw_checked( 250 );
+    rack.take( a );
+    tank.draw( 250 );
     ...
-    credit.pay_checked( prices[a] )
+    credit.pay( prices[a] )
 ```
 
 Forget one of those three lines and every domain is still proved. Here the rule moves into a domain
@@ -26,7 +26,7 @@ sh tools/proofs.sh         # proofs: PASS
 
 | | Where | What |
 | - | ----- | ---- |
-| the sale | `Machine::buy_checked` | sold only when the credit covers the price, the slot has a pod, and the tank a cup; then one pod, one cup and the price are taken, and the rest is change |
+| the sale | `Machine::buy` | sold only when the credit covers the price, the slot has a pod, and the tank a cup; then one pod, one cup and the price are taken, and the rest is change |
 | what it owes | `Machine::invariant` | at most 10.00 at once: the credit not yet spent and the change not yet given back |
 | the edge | `src/machine.cpp` | one `Strong::Machine`; it reads commands, asks the machine, and prints. It no longer knows how a drink is sold |
 | `vend` | gone | its rule is the machine's now, so it is not kept in two places |
@@ -54,5 +54,7 @@ meant.
 What is **not** proved: that the edge prints the right words, and that it hands `buy` the right
 price for a slot. Those are tested.
 
-`tools/prover` is strong-domains' prover from its branch `strong/batch-1201-claims`, the same copy
-as `7-claims`. The first prover that proved a part was strong-domains' a4de40f.
+`tools/prover` is strong-domains' prover from its main at 62a1323, the same copy as `7-claims`. It
+reads REQUIREMENTS_v5's rule, so since 2026-12-07 this stage has no `_checked`: each domain has one
+ABI, which the edge and the other domains call alike, and each entry says it does not throw
+(`noexcept`). The first prover that proved a part was strong-domains' a4de40f.

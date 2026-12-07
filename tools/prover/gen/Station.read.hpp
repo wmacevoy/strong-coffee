@@ -13,6 +13,9 @@ namespace Strong { struct caller { caller() {} }; }
 #endif
 namespace Strong { template <typename Iterator, typename Of = void> class subarray { Iterator first; uint64_t count; public: subarray( Iterator a, uint64_t n ) : first( a ), count( n ) {} uint64_t size() const { return count; } typename std::iterator_traits<Iterator>::value_type at( uint64_t i ) const { PROOC_INSIDE( i < count ); return *( first + i ); } }; }
 namespace Strong { template <uint64_t N, typename Of = void> class fixed { const unsigned char* first; public: explicit fixed( const unsigned char* a ) : first( a ) {} uint64_t size() const { return N; } unsigned char at( uint64_t i ) const { PROOC_INSIDE( i < N ); return first[i]; } }; }
+#ifndef THROWS
+#define THROWS( ... ) noexcept( false )
+#endif
 #ifndef STRONG_CHECK
 #define STRONG_CHECK( condition, from ) prooc_pre( condition )
 #endif
@@ -22,14 +25,14 @@ class Water
 public:
   static const uint32_t FULL = 1000;
 
-  Water() : ml( FULL ) {}
+  Water() noexcept : ml( FULL ) {}
 
-  uint32_t level() const { return ml; }
+  uint32_t level() const noexcept { return ml; }
 
   /* n ml taken out: they must be there. */
   void take( uint32_t n ) pre( n <= ml ) { prooc_pre( n <= ml ); ml = ml - n; }
 
-  void fill() { ml = FULL; }
+  void fill() noexcept { ml = FULL; }
 
   bool invariant() const { return ml <= FULL; }
 
@@ -42,16 +45,16 @@ class Tray
 public:
   static const uint32_t FULL = 40;
 
-  Tray() : ml( 0 ) {}
+  Tray() noexcept : ml( 0 ) {}
 
-  uint32_t held() const { return ml; }
+  uint32_t held() const noexcept { return ml; }
 
-  uint32_t room() const { return FULL - ml; }
+  uint32_t room() const noexcept { return FULL - ml; }
 
   /* n ml of drips: there must be room for them. */
   void add( uint32_t n ) pre( n <= FULL - ml ) { prooc_pre( n <= FULL - ml ); ml = ml + n; }
 
-  void empty() { ml = 0; }
+  void empty() noexcept { ml = 0; }
 
   bool invariant() const { return ml <= FULL; }
 
@@ -66,10 +69,10 @@ public:
   static const uint32_t SHOT = 30;      /* ml of water a shot takes */
   static const uint32_t DRIP = 10;      /* of it, what lands in the tray */
 
-  Station() : water(), tray(), shots( 0 ) {}
+  Station() noexcept : water(), tray(), shots( 0 ) {}
 
   /* A shot, if the water and the tray allow one: 1 if it is pulled, 0 if not. */
-  uint32_t pull()
+  uint32_t pull() noexcept
   {
     if ( water.level() < SHOT || tray.room() < DRIP ) return 0;
     water.take( SHOT );
@@ -78,15 +81,15 @@ public:
     return 1;
   }
 
-  void emptyTray()
+  void emptyTray() noexcept
   {
     tray.empty();
     shots = 0;
   }
 
-  void refill() { water.fill(); }
+  void refill() noexcept { water.fill(); }
 
-  uint32_t pulled() const { return shots; }
+  uint32_t pulled() const noexcept { return shots; }
 
   bool invariant() const { return shots <= Tray::FULL / DRIP && tray.held() == shots * DRIP; }
 

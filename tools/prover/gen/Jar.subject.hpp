@@ -13,6 +13,9 @@ namespace Strong { struct caller { caller() {} }; }
 #endif
 namespace Strong { template <typename Iterator, typename Of = void> class subarray { Iterator first; uint64_t count; public: subarray( Iterator a, uint64_t n ) : first( a ), count( n ) {} uint64_t size() const { return count; } typename std::iterator_traits<Iterator>::value_type at( uint64_t i ) const { PROOC_INSIDE( i < count ); return *( first + i ); } }; }
 namespace Strong { template <uint64_t N, typename Of = void> class fixed { const unsigned char* first; public: explicit fixed( const unsigned char* a ) : first( a ) {} uint64_t size() const { return N; } unsigned char at( uint64_t i ) const { PROOC_INSIDE( i < N ); return first[i]; } }; }
+#ifndef THROWS
+#define THROWS( ... ) noexcept( false )
+#endif
 #ifndef STRONG_CHECK
 #define STRONG_CHECK( condition, from ) prooc_pre( condition )
 #endif
@@ -21,10 +24,10 @@ namespace Strong { template <uint64_t N, typename Of = void> class fixed { const
 class Jar
 {
 public:
-  Jar() { beans = 0; }
+  Jar() noexcept { beans = 0; }
 
   /* Beans poured in, as many as there is room for. */
-  void add( uint32_t n )
+  void add( uint32_t n ) noexcept
   {
     uint32_t room = 100 - beans;
     if ( n > room ) {
@@ -33,10 +36,10 @@ public:
     beans = beans + n;
   }
 
-  uint32_t count() const { return beans; }
+  uint32_t count() const noexcept { return beans; }
 
   /* How many of n there is room for. */
-  uint32_t roomFor( uint32_t n ) const
+  uint32_t roomFor( uint32_t n ) const noexcept
   {
     uint32_t room = 100 - beans;
     if ( n > room ) return room;

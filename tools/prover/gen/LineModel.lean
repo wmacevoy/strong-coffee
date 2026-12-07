@@ -45,18 +45,18 @@ def new : Option Line := do
   me := { me with count := 0#32 }
   return me
 
-def size_checked (me : Line) : Option (Line × BitVec 32) := do
+def size (me : Line) : Option (Line × BitVec 32) := do
   let mut me := me
   return (me, me.count)
 
-def at_checked (me : Line) (place : BitVec 32) : Option (Line × BitVec 32) := do
+def «at» (me : Line) (place : BitVec 32) : Option (Line × BitVec 32) := do
   let mut me := me
   let mut place := place
   if (place ≥ me.count) then
     return (me, 0#32)
   return (me, (← Prooc.get me.ticket (place).toNat))
 
-def add_checked (me : Line) (t : BitVec 32) : Option (Line × BitVec 8) := do
+def add (me : Line) (t : BitVec 32) : Option (Line × BitVec 8) := do
   let mut me := me
   let mut t := t
   if (me.count ≥ 64#32) then
@@ -67,8 +67,8 @@ def add_checked (me : Line) (t : BitVec 32) : Option (Line × BitVec 8) := do
   me := { me with count := (me.count + 1#32) }
   return (me, 1#8)
 
-/-- One round of a loop of `serve_checked` (Line.subject.hpp:52:5). -/
-def serve_checked.round1 (fuel : Nat) (me : Line) (first : BitVec 32) (i : BitVec 32) : Option (Prooc.Step (Line × BitVec 32) (Line × BitVec 32)) := do
+/-- One round of a loop of `serve` (Line.subject.hpp:55:5). -/
+def serve.round1 (fuel : Nat) (me : Line) (first : BitVec 32) (i : BitVec 32) : Option (Prooc.Step (Line × BitVec 32) (Line × BitVec 32)) := do
   let mut me := me
   let mut i := i
   if ¬ (i < me.count) then
@@ -79,22 +79,22 @@ def serve_checked.round1 (fuel : Nat) (me : Line) (first : BitVec 32) (i : BitVe
 
 /-- The loop: rounds until it is done; `none` if `left` rounds are not enough. (`fuel` is
 what a loop inside a round begins with.) -/
-def serve_checked.loop1 (fuel : Nat) (left : Nat) (me : Line) (first : BitVec 32) (i : BitVec 32) : Option (Prooc.Step (Line × BitVec 32) (Line × BitVec 32)) :=
+def serve.loop1 (fuel : Nat) (left : Nat) (me : Line) (first : BitVec 32) (i : BitVec 32) : Option (Prooc.Step (Line × BitVec 32) (Line × BitVec 32)) :=
   match left with
   | 0 => none
   | left + 1 => do
-    match (← serve_checked.round1 fuel me first i) with
-    | .next (me, i) => serve_checked.loop1 fuel left me first i
+    match (← serve.round1 fuel me first i) with
+    | .next (me, i) => serve.loop1 fuel left me first i
     | .done s => pure (.done s)
     | .ret r => pure (.ret r)
 
-def serve_checked (fuel : Nat) (me : Line) : Option (Line × BitVec 32) := do
+def serve (fuel : Nat) (me : Line) : Option (Line × BitVec 32) := do
   let mut me := me
   if (me.count = 0#32) then
     return (me, 0#32)
   let mut first : BitVec 32 := (← Prooc.get me.ticket 0)
   let mut i : BitVec 32 := 1#32
-  match (← serve_checked.loop1 fuel fuel me first i) with
+  match (← serve.loop1 fuel fuel me first i) with
   | .ret r => return r
   | .done («me'», «i'») | .next («me'», «i'») =>
     me := «me'»
