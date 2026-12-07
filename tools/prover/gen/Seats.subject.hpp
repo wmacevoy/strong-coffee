@@ -13,6 +13,9 @@ namespace Strong { struct caller { caller() {} }; }
 #endif
 namespace Strong { template <typename Iterator, typename Of = void> class subarray { Iterator first; uint64_t count; public: subarray( Iterator a, uint64_t n ) : first( a ), count( n ) {} uint64_t size() const { return count; } typename std::iterator_traits<Iterator>::value_type at( uint64_t i ) const { PROOC_INSIDE( i < count ); return *( first + i ); } }; }
 namespace Strong { template <uint64_t N, typename Of = void> class fixed { const unsigned char* first; public: explicit fixed( const unsigned char* a ) : first( a ) {} uint64_t size() const { return N; } unsigned char at( uint64_t i ) const { PROOC_INSIDE( i < N ); return first[i]; } }; }
+#ifndef THROWS
+#define THROWS( ... ) noexcept( false )
+#endif
 #ifndef STRONG_CHECK
 #define STRONG_CHECK( condition, from ) prooc_pre( condition )
 #endif
@@ -28,10 +31,10 @@ class Seats
   uint32_t taken;  /* how many are taken */
 
 public:
-  Seats() : sat(), used( 0 ), taken( 0 ) {}
+  Seats() noexcept : sat(), used( 0 ), taken( 0 ) {}
 
   /* Seat `at` is taken: false, and nothing changed, if there is no such seat or it is taken. */
-  bool take( uint32_t at )
+  bool take( uint32_t at ) noexcept
   {
     if ( at >= 16 || sat[at] == 1 ) {
       return false;
@@ -45,14 +48,14 @@ public:
   }
 
   /* Whether every seat is taken. */
-  bool full() const
+  bool full() const noexcept
   {
     assert( taken <= used );
     return taken == 16;
   }
 
   /* Every seat is free. */
-  void clear()
+  void clear() noexcept
   {
     memset( sat, 0, sizeof( sat ) );
     used = 0;

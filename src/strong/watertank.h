@@ -9,19 +9,19 @@ namespace Strong {
 class WaterTank
 {
 public:
-  WaterTank() { level = 2000; }
+  WaterTank() noexcept { level = 2000; }
 
-  uint32_t getLevel_checked() const { return level; }
+  uint32_t getLevel() const noexcept { return level; }
 
   /* Water poured in; what does not fit runs over. */
-  void fill_checked( uint32_t ml )
+  void fill( uint32_t ml ) noexcept
   {
     level = level + ml;
     if ( level > 2000 ) level = 2000;
   }
 
   /* Water drawn for a cup, if there is that much. */
-  bool draw_checked( uint32_t ml )
+  bool draw( uint32_t ml ) noexcept
   {
     if ( level < ml ) return false;
     level = level - ml;

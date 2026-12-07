@@ -1,5 +1,4 @@
 made/opener.h
 uses Mark
 needs made/note.h Note
-throws open: a message begins with 8 bytes, and what it is given may not
-throws again: 16 bytes are kept, and more may be asked for
+stands a program's code read as it is written, which takes bytes as a pointer and their number: a std::string of n bytes from a place

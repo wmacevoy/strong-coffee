@@ -13,9 +13,10 @@ make counterexamples                  # the inputs that break each rule, run
 `tools/proofs.sh` is a full compile in three steps, each one refusing the program:
 
 1. **compile** every domain alone, every warning an error;
-2. **lint**: the prover's reader refuses what has no exact meaning; code that is not proved reaches
-   a domain only by a `_checked` name, so the boundary can be found by `grep`; and at each call,
-   what it may write has no second name;
+2. **lint**: the prover's reader refuses what has no exact meaning; every entry of a domain's ABI
+   says what it may throw (`noexcept`, or `THROWS( E )`), and code that is not proved reaches
+   nothing that has a precondition (a `pre`); and at each call, what it may write has no second
+   name;
 3. **prove** each domain (`tools/prover`): from the C++ alone it is worked out what is owed, that
    no method commits a memory error and every one keeps the invariant, for every input; a proof
    of that, written in Lean (`src/strong/*.proof.lean`), is checked by Lean and audited, trusted
@@ -32,7 +33,7 @@ compile: FAIL: src/strong/vend.h
 FAIL: Credit: a proof does not hold (proofs/CreditProof.lean)
 FAIL: PodRack: a proof does not hold (proofs/PodRackProof.lean)
 FAIL: WaterTank: a HOLDS of claims/WaterTank.claims.cpp is not proved: run at small bounds, it is false, ...
-FAIL: vend_checked: the prover stopped (build/proofs/vend_checked.log)
+FAIL: vend: the prover stopped (build/proofs/vend.log)
 ```
 
 (`vend` stops at the compiler again, inside the prover, for the same dead test.)
@@ -64,15 +65,20 @@ caller asking first.
 
 Each was found by reasoning about one domain, alone. To know that `PodRack` can hold 11, nothing
 was read but `podrack.h`: every line of the program is safe, so nothing outside it can change
-`count`, and it is reached only by its `_checked` methods. Without the domains, the same question
+`count`, and it is reached only by its own methods, its ABI. Without the domains, the same question
 is about every line of `coffee.cpp`.
 
 ## A proof of the set
 
 A domain is a set of classes and functions; the simplest is one of either, and `vend` is a
 function. Each class and function is proved alone, and a claims file may also claim what they do
-together: it is of its own domain and of every domain proved before it. `vend_checked.claims.cpp`
+together: it is of its own domain and of every domain proved before it. `vend.claims.cpp`
 says, besides what `vend` answers, that a machine just filled sells any drink the credit covers:
 it makes a `Credit`, a `PodRack` and a `WaterTank`, puts in a coin, and asks `vend`.
+
+`tools/prover` is strong-domains' prover from its main at 62a1323, the same copy as `7-claims`. It
+reads REQUIREMENTS_v5's rule, so since 2026-12-07 this stage has no `_checked`: each domain has one
+ABI, which the edge and the claims call alike, and each entry says it does not throw (`noexcept`).
+It finds the same five errors as before, and the same nine broken rules.
 
 **Next, `5-strong`:** each error fixed in its domain, and every domain proved.

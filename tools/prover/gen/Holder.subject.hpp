@@ -13,6 +13,9 @@ namespace Strong { struct caller { caller() {} }; }
 #endif
 namespace Strong { template <typename Iterator, typename Of = void> class subarray { Iterator first; uint64_t count; public: subarray( Iterator a, uint64_t n ) : first( a ), count( n ) {} uint64_t size() const { return count; } typename std::iterator_traits<Iterator>::value_type at( uint64_t i ) const { PROOC_INSIDE( i < count ); return *( first + i ); } }; }
 namespace Strong { template <uint64_t N, typename Of = void> class fixed { const unsigned char* first; public: explicit fixed( const unsigned char* a ) : first( a ) {} uint64_t size() const { return N; } unsigned char at( uint64_t i ) const { PROOC_INSIDE( i < N ); return first[i]; } }; }
+#ifndef THROWS
+#define THROWS( ... ) noexcept( false )
+#endif
 #ifndef STRONG_CHECK
 #define STRONG_CHECK( condition, from ) prooc_pre( condition )
 #endif
@@ -51,10 +54,10 @@ private:
   uint64_t kept;
 
 public:
-  Holder() : held( ROOM ), kept( 0 ) {}
+  Holder() noexcept : held( ROOM ), kept( 0 ) {}
 
   /* Holds the n bytes at p, if there is room; false if not. */
-  bool hold( const unsigned char* p, uint64_t n )
+  bool hold( const unsigned char* p, uint64_t n ) noexcept
   {
     if ( n > held.len() ) {
       return false;
@@ -64,7 +67,7 @@ public:
     return true;
   }
 
-  uint64_t size( void ) const { return kept; }
+  uint64_t size( void ) const noexcept { return kept; }
 
   bool invariant() const { return kept <= ROOM; }
 };

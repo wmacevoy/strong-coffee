@@ -13,6 +13,9 @@ namespace Strong { struct caller { caller() {} }; }
 #endif
 namespace Strong { template <typename Iterator, typename Of = void> class subarray { Iterator first; uint64_t count; public: subarray( Iterator a, uint64_t n ) : first( a ), count( n ) {} uint64_t size() const { return count; } typename std::iterator_traits<Iterator>::value_type at( uint64_t i ) const { PROOC_INSIDE( i < count ); return *( first + i ); } }; }
 namespace Strong { template <uint64_t N, typename Of = void> class fixed { const unsigned char* first; public: explicit fixed( const unsigned char* a ) : first( a ) {} uint64_t size() const { return N; } unsigned char at( uint64_t i ) const { PROOC_INSIDE( i < N ); return first[i]; } }; }
+#ifndef THROWS
+#define THROWS( ... ) noexcept( false )
+#endif
 #ifndef STRONG_CHECK
 #define STRONG_CHECK( condition, from ) prooc_pre( condition )
 #endif
@@ -27,10 +30,10 @@ private:
   uint64_t got;
 
 public:
-  Gather() : room(), got( 0 ) {}
+  Gather() noexcept : room(), got( 0 ) {}
 
   /* Takes in what there is, into its room; false if nothing could be. */
-  bool gather( void )
+  bool gather( void ) noexcept
   {
     int n = take_in( room, 32 );
     if ( n < 0 ) {
@@ -40,7 +43,7 @@ public:
     return true;
   }
 
-  uint64_t size( void ) const { return got; }
+  uint64_t size( void ) const noexcept { return got; }
 
   bool invariant() const { return got <= 32; }
 };

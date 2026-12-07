@@ -10,12 +10,13 @@
 #include <cstdint>
 #include <cstring>
 #include <stdexcept>
+#include "../../trusted/throws.h"
 #include <string>
 
 class Label {
 public:
   /* 4 zeros, then v's 8 bytes, the highest first. */
-  Label( uint64_t v )
+  Label( uint64_t v ) noexcept
   {
     uint64_t big = htobe64( v );
     memset( bytes, 0, 4 );
@@ -23,7 +24,7 @@ public:
   }
 
   /* 4 zeros, then the 8 bytes of s. Throws unless s is 8 bytes. */
-  Label( const char* s, uint64_t n )
+  Label( const char* s, uint64_t n ) THROWS( std::length_error )
   {
     if ( n != 8 ) {
       throw std::length_error( "a label is made of 8 bytes" );
@@ -36,10 +37,10 @@ public:
   std::string text() const { return std::string( bytes + 4, 8 ); }
 
   /* Where its 12 bytes begin. */
-  const char* data() const { return bytes; }
+  const char* data() const noexcept { return bytes; }
 
   /* Its last 8 bytes, as the number they are, the highest first. */
-  uint64_t number() const
+  uint64_t number() const noexcept
   {
     uint64_t v;
     memcpy( &v, bytes + 4, 8 );

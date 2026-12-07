@@ -15,7 +15,8 @@
 # them as proofs/DProof.lean, claims/D.claims.cpp and proofs/DClaimsProof.lean.
 #
 # tools/prover is a copy of the prover of strong-domains, where it is made and tested: its
-# branch strong/batch-1201-claims, which has the collections (item 45 (f)), not yet on its main.
+# main at 62a1323, which reads REQUIREMENTS_v5 (no `_checked`; THROWS), has the collections, and makes its
+# prelude and audit once (PROVER_CACHE).
 #
 # Needs Lean 4.36.0 (tools/lean.sh fetches it into .tools/) and a Python with libclang (pixi
 # install). Or set LEAN and PYTHON.
@@ -29,7 +30,7 @@ export LEAN PYTHON
 CC=${CC:-cc}; CXX=${CXX:-c++}; export CC CXX
 
 # Each domain, in the order it is proved.
-ALL="Credit PodRack WaterTank vend_checked"
+ALL="Credit PodRack WaterTank vend"
 EACH=; [ "$1" != --each ] || { EACH=1; shift; }
 DOMAINS=${*:-$ALL}
 mkdir -p build; FOUND=$PWD/build/found.txt; : > "$FOUND"
