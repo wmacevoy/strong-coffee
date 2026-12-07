@@ -10,11 +10,12 @@
 #include <cstdint>
 #include <cstring>
 #include <stdexcept>
+#include "../../trusted/throws.h"
 
 class Mark {
 public:
   /* 12 bytes: 4 zeros, then the 8 bytes of s. Throws unless s is 8 bytes. */
-  Mark( const char* s, uint64_t n )
+  Mark( const char* s, uint64_t n ) THROWS( std::length_error )
   {
     if ( n != 8 ) {
       throw std::length_error( "a mark is made of 8 bytes" );
@@ -24,14 +25,14 @@ public:
   }
 
   /* 12 bytes: 11 zeros, then b's lowest byte. */
-  Mark( uint32_t b )
+  Mark( uint32_t b ) noexcept
   {
     memset( bytes, 0, sizeof( bytes ) );
     bytes[11] = (unsigned char)( b & 255 );
   }
 
   /* Byte i, or 0 past the end. */
-  uint32_t at( uint64_t i ) const
+  uint32_t at( uint64_t i ) const noexcept
   {
     if ( i >= 12 ) {
       return 0;
@@ -40,7 +41,7 @@ public:
   }
 
   /* Where its 12 bytes begin. */
-  const unsigned char* data() const { return bytes; }
+  const unsigned char* data() const noexcept { return bytes; }
 
   bool invariant() const { return bytes[0] == 0 && bytes[1] == 0 && bytes[2] == 0 && bytes[3] == 0; }
 

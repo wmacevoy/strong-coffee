@@ -26,14 +26,14 @@ it changed.
 
 Every domain is:
 
-- **isolated**: its state is private and reached only by its `_checked` methods. Nothing else in
+- **isolated**: its state is private and reached only by its own methods, its ABI. Nothing else in
   the program can change it, so what is true of it follows from its own text.
 - **simple to reason about**: each is read alone. `podrack.h` is 52 lines, and those 52
   lines are all there is to know about the pods.
 - **proved**: for every input, from every state its invariant allows, no method commits a memory
   error, every method ends, and every method keeps the invariant. Its claims (`*.claims.cpp`) are
   proved too. Lean checks each proof, and the audit trusts it for nothing. And what they do
-  together: `vend_checked.claims.cpp` claims that a machine just filled sells any drink the credit
+  together: `vend.claims.cpp` claims that a machine just filled sells any drink the credit
   covers, from any slot, a claim of the four domains at once, and it is proved.
 
 ## What it rests on
@@ -54,3 +54,7 @@ What is **not** proved: that the edge prints the right words, and that the machi
 serves coffee. Those are tested.
 
 `main` has the slides (`slides/`) and the approach written out (`docs/STRONG_DOMAINS.md`).
+
+`tools/prover` is strong-domains' prover from its main at 62a1323, the same copy as `7-claims`. It
+reads REQUIREMENTS_v5's rule, so since 2026-12-07 this stage has no `_checked`: each domain has one
+ABI, which the edge and the claims call alike, and each entry says it does not throw (`noexcept`).

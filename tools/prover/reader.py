@@ -9,12 +9,13 @@ import clang.cindex as ci
 from clang.cindex import CursorKind as CK, TypeKind as TK
 
 import re
+import sys
 
 import cxx
 from clang_edge import where, Unsupported, operator_of
-from cxxtypes import OPTIONS, OWN, READ, USED, BytesT, ClassT, GenT, Int
+from cxxtypes import ABI_V4, OPTIONS, OWN, READ, USED, BytesT, ClassT, GenT, Int
 from cxx import (Byte, Call, Cmp, Compl, Conv, Count, Div, Elem, Lit, LNot, Logic, Name, NonZero,
-                 OtherCall, Made, FieldDo, Paren, Bin, SignedBin, Shift, Size, Truth, Value,
+                 OtherCall, Made, FieldDo, LocalDo, Paren, Bin, SignedBin, Shift, Size, Truth, Value,
                  Block, Break, CallStmt, Compound, Continue, Decl, ForLoop, Ite, Fill, Memcpy, Memset, ObjDecl, OutCall, OutDo, Ret,
                  Seq, Set, Skip, Sorted, Step, Sub, Bswap, Gives, Throw, End, ViewDecl, WhileLoop)
 
@@ -68,8 +69,9 @@ def typ(k, t, cursor):
 def not_checked(cursor, method_name, used_name):
     """A proved class is called by proved classes, which are proved to call it rightly: it has no
     use for a test when the program runs. So only a way in for code that is not proved, a method
-    named `..._checked`, may take, make or call anything `_checked`."""
-    if "_checked" in used_name and not method_name.endswith("_checked"):
+    named `..._checked`, may take, make or call anything `_checked`. Under STRONG_ABI=v4 only: v5 has
+    no `_checked`, and a name ending so means nothing."""
+    if ABI_V4 and "_checked" in used_name and not method_name.endswith("_checked"):
         refuse(cursor, "'%s' in '%s', which is not a `_checked` way in: what is proved is called by what is "
                        "proved, and tests nothing when the program runs" % (used_name, method_name))
 
@@ -195,6 +197,8 @@ class BodyReader:
         self.in_block = 0           # inside a branch the model writes as a function of its own
         self.calls_fuel = False     # it calls a method that has a loop
         self.objects = {n: t for n, t in method.params if isinstance(t, ClassT)} if method else {}
+        self.made = {}          # the locals of a class's type made in this body, by name: their ObjDecl
+        self.throw_ok = set()   # the calls that stand where a throw can be passed on (allow_throw)
         self.unread = set()         # locals of the type given back, not read: made to be given back
         self.filled = set()         # locals declared with no value, every byte of which the next statement copies in
         self.outcalls = 0           # calls of a function outside the program read in this method
@@ -274,8 +278,10 @@ class BodyReader:
         if m is None:
             refuse(c, "a call to '%s', which is not written before this method (or is this method): "
                       "the model of a call is the model of what is called" % ref.spelling)
-        if m.throws or m.ends:
-            refuse(c, "a call of '%s', which may throw or end the process: what its caller does then is not read yet" % m.name)
+        if m.ends:
+            refuse(c, "a call of '%s', which may end the process: what its caller does then is not read yet" % m.name)
+        if m.throws:
+            self.may_throw(c, m)
         args = parts[1:]
         # A view is handed on as a pointer and its length, two arguments for one parameter, as to a
         # constructor (sub_view): n bytes of one of this method's views, from j, owed within it.
@@ -339,6 +345,10 @@ class BodyReader:
             refuse(c, "a call on a %s that is not to a public const method of its class that gives a number"
                       % ("part" if part is not None else "parameter") + (" (one that changes the part is a statement "
                       "of its own)" if part is not None and m is not None and not m.const else ""))
+        if m.ends:
+            refuse(c, "a call of '%s', which may end the process: what its caller does then is not read yet" % m.name)
+        if m.throws:
+            self.may_throw(c, m)
         given = []
         for a, (_, t) in zip(parts[1:], m.params):
             t = ct.of(t)
@@ -366,6 +376,89 @@ class BodyReader:
         f = self.k.field[ref.spelling]
         return f if isinstance(f.type, ClassT) else None
 
+    def allow_throw(self, c):
+        """A call that stands where what it throws can be passed on: the whole value of a `return`
+        or of a local's first value, or a statement of its own (through C++'s casts and copies)."""
+        while c is not None:
+            c = unparen(c)
+            self.throw_ok.add(c.hash)
+            inner = list(c.get_children()) if c.kind in (CK.UNEXPOSED_EXPR, CK.CALL_EXPR) else []
+            c = inner[0] if c.kind == CK.UNEXPOSED_EXPR and len(inner) == 1 else None
+
+    def fn_call(self, c):
+        """OtherCall, for a call of a function of the set (`uses U`): the call of its model, on its
+        one state, with what it expects of its caller, or may throw, owed here as at a method's."""
+        ref = c.referenced
+        if ref is None or ref.kind != CK.FUNCTION_DECL:
+            return None
+        u = used_function(ref)
+        if u is None:
+            return None
+        m = u.methods[0]
+        not_checked(c, self.m.name if self.m else "the constructor", ref.spelling)
+        if self.in_ctor or self.plain:
+            refuse(c, "a call of a function in the constructor, the invariant or a precondition")
+        args = list(c.get_children())[1:]
+        if len(args) != len(m.params):
+            refuse(c, "a call with a default argument")
+        if m.ends:
+            refuse(c, "a call of '%s', which may end the process: what its caller does then is not read yet" % ref.spelling)
+        if m.throws:
+            self.may_throw(c, m)
+        given = []
+        for a, (_, t) in zip(args, m.params):
+            if not isinstance(t, Int) or int_of(a.type, a).width != t.width:
+                refuse(a, "an argument that is not the parameter's own type (a function of the set is handed numbers)")
+            given.append(self.expr(a))
+        self.k.uses[u.name] = u
+        return OtherCall(u.name, ClassT(u, None, None), m, given, fn=True, place=where(c))
+
+    def may_throw(self, c, m):
+        """A call of a method that may throw is read where its throw is passed on, and the caller
+        then may throw what it throws (read_method marked it so): nothing is caught."""
+        if (c.hash not in self.throw_ok or self.loops or self.in_block or self.in_ctor or self.plain
+                or self.m is None or not self.m.throws):
+            refuse(c, "a call of '%s', which may throw, where its throw is not passed on: it is read as "
+                      "`return call;`, `T x = call;` or a statement of its own, not inside an expression, "
+                      "a loop or a branch of more than one statement" % m.name)
+
+    def local_do(self, c):
+        """LocalDo, if a CALL_EXPR calls a method that is not const of a local value of another class
+        made in this body; else None. The local is changed as a part is, by its own public methods,
+        handed numbers; what each expects of its caller is owed here, as at a part's call."""
+        parts = list(c.get_children())
+        if not parts or parts[0].kind != CK.MEMBER_REF_EXPR:
+            return None
+        base = [unparen(x) for x in parts[0].get_children()]
+        if len(base) != 1 or base[0].kind != CK.DECL_REF_EXPR or base[0].spelling not in self.made:
+            return None
+        ref = parts[0].referenced
+        u = self.objects[base[0].spelling]
+        m = ready_of(u.k).get(ref.spelling) if ref is not None and ref.kind == CK.CXX_METHOD else None
+        if m is None or m.const:
+            return None         # a const one is read as an expression (other_call)
+        if self.in_ctor or self.plain or self.loops or self.in_block:
+            refuse(c, "a call that changes a local value of a class, in a loop, a branch of more than one statement, "
+                      "the constructor, the invariant or a precondition: a local is changed only in the body's own statements")
+        if not m.public or len(parts) - 1 != len(m.params):
+            refuse(c, "a call on a local value of a class that is not to a public method of its class, with every argument")
+        not_checked(c, self.m.name, m.name)
+        if m.ends:
+            refuse(c, "a call of '%s', which may end the process: what its caller does then is not read yet" % m.name)
+        if m.throws:
+            self.may_throw(c, m)
+        given = []
+        for a, (_, t) in zip(parts[1:], m.params):
+            t = u.of(t)
+            if not isinstance(t, Int) or int_of(a.type, a).width != t.width:
+                refuse(a, "an argument that is not the parameter's own type (a local's method is handed numbers)")
+            given.append(self.expr(a))
+        if m.fuel:
+            self.calls_fuel = True
+        named(m.name)
+        self.made[base[0].spelling].changed = True
+        return LocalDo(named(base[0].spelling), u, m, given, place=where(c))
+
     def part_do(self, c):
         """FieldDo, if a CALL_EXPR calls a method that is not const of a part; else None."""
         parts = list(c.get_children())
@@ -383,6 +476,10 @@ class BodyReader:
         if not m.public or len(parts) - 1 != len(m.params):
             refuse(c, "a call on a part that is not to a public method of its class, with every argument")
         not_checked(c, self.m.name, m.name)
+        if m.ends:
+            refuse(c, "a call of '%s', which may end the process: what its caller does then is not read yet" % m.name)
+        if m.throws:
+            self.may_throw(c, m)
         given = []
         for a, (_, t) in zip(parts[1:], m.params):
             t = part.type.of(t)
@@ -507,6 +604,8 @@ class BodyReader:
             return e
         if k == CK.CALL_EXPR and self.bounded_size(c) is not None:
             return self.bounded_size(c)
+        if k == CK.CALL_EXPR and self.fn_call(c) is not None:
+            return self.fn_call(c)
         if k == CK.CALL_EXPR and self.other_call(c) is not None:
             return self.other_call(c)
         if k == CK.CALL_EXPR and self.own_call(c) is not None:
@@ -712,6 +811,8 @@ class BodyReader:
     def stmt(self, c):
         k = c.kind
         at = where(c)
+        if k in (CK.CALL_EXPR, CK.UNEXPOSED_EXPR):
+            self.allow_throw(c)         # a call as a statement of its own
         if k == CK.COMPOUND_STMT:
             stmts, inner = [], list(c.get_children())
             for i, s in enumerate(inner):
@@ -767,6 +868,8 @@ class BodyReader:
             return CallStmt(self.own_call(c), place=at)
         if k == CK.CALL_EXPR and self.part_do(c) is not None:
             return self.part_do(c)
+        if k == CK.CALL_EXPR and self.local_do(c) is not None:
+            return self.local_do(c)
         if k == CK.NULL_STMT:
             return Skip(place=at)
         if k == CK.DECL_STMT:
@@ -817,10 +920,13 @@ class BodyReader:
                         args.append(self.expr(a))
                     self.objects[v.spelling] = u
                     decls.append(ObjDecl(named(v.spelling), u, args, ctor=by, place=where(v)))
+                    self.made[v.spelling] = decls[-1]
                     continue
                 if len(init) != 1 and v.spelling not in self.filled:
                     refuse(v, "the local '%s' has no first value: it would begin as anything" % v.spelling)
                 t = typ(self.k, v.type, v)
+                if len(init) == 1:
+                    self.allow_throw(init[0])
                 value = Lit(0, t.width, place=where(v)) if len(init) != 1 else self.expr(init[0])     # (every byte is copied in next)
                 self.declare(v, v.spelling)
                 decls.append(Decl(named(v.spelling), t, value, word=next((w.spelling for w in v.get_tokens()), ""), place=where(v)))
@@ -839,6 +945,8 @@ class BodyReader:
             return Ret(None, place=at)
         if k == CK.RETURN_STMT:
             value = list(c.get_children())
+            if value:
+                self.allow_throw(value[0])
             called = unparen(value[0]) if value else None
             if called is not None and called.kind == CK.CALL_EXPR and self.own_call(called) is not None:
                 call = self.own_call(called)     # `return method( ... );`: its state, then its answer
@@ -1463,6 +1571,39 @@ def can_fail(c, plain, parts=False):
 # The class
 # ---------------------------------------------------------------------------
 
+def spaces_of(c):
+    """The namespaces a declaration is in, outermost first."""
+    out, p = [], c.semantic_parent
+    while p is not None and p.kind == CK.NAMESPACE:
+        out.insert(0, p.spelling)
+        p = p.semantic_parent
+    return tuple(out)
+
+
+def named_as(spaces, spelling, name):
+    """Whether a thing of these namespaces and this spelling is the one `name` says: its own name,
+    or its name with the namespaces it is in, innermost last (`Stats::imp::max`)."""
+    want = name.split("::")
+    return spelling == want[-1] and tuple(want[:-1]) == tuple(spaces)[len(spaces) - len(want) + 1:]
+
+
+USED_FN = {}        # the functions of the set read, by their domain's name
+
+
+def used_function(ref):
+    """The function of the set a call names (`uses U`, where from/U says `FILE function NAME`), read
+    as a class with one method, `call`, under its domain's name; or None."""
+    for u, theirs in OPTIONS.get("of", {}).items():
+        q = theirs.get("function")
+        if q and named_as(spaces_of(ref), ref.spelling, q):
+            if u not in USED_FN:
+                k = read_function(ref.get_definition() or ref)
+                k.name, k.qual = u, "::".join(spaces_of(ref) + (ref.spelling,))
+                USED_FN[u] = k
+            return USED_FN[u]
+    return None
+
+
 def used_class(cursor, t):
     """The class a value's type is, as a ClassT: a class read here, or a class template read here,
     at the type and the values this use gives it."""
@@ -1485,16 +1626,67 @@ def used_class(cursor, t):
     if decl.spelling not in USED:
         # whole, bodies too: what its methods are, and that it is in the subset; or what its own `only` says
         theirs = OPTIONS.get("of", {}).get(decl.spelling, {})
-        mine = OPTIONS["only"], OPTIONS["no_invariant"]
-        OPTIONS["only"] = theirs.get("only")
+        mine = OPTIONS["only"], OPTIONS["no_invariant"], OPTIONS.get("used")
+        OPTIONS["only"], OPTIONS["used"] = theirs.get("only"), True
         try:
             USED[decl.spelling] = read_class(decl)
         finally:
-            OPTIONS["only"], OPTIONS["no_invariant"] = mine
+            OPTIONS["only"], OPTIONS["no_invariant"], OPTIONS["used"] = mine
     k = USED[decl.spelling]
     if bool(k.generic) != bool(at) or (at and len(at[1]) != len(k.generic[1])):
         refuse(cursor, "a class template used in a way the generator does not know")
     return ClassT(k, at, t.spelling if at else None)
+
+
+THROWS_SAID = re.compile(r"\bTHROWS\s*\(([^()]*)\)")
+
+
+def throws_said(cursor):
+    """What a method, constructor or function says it may throw, by `THROWS( E, ... )` between its
+    parameters and its body (REQUIREMENTS_v5): the names it lists, or None. The library this reads
+    C++ with sees `noexcept( ... )` there, and not what it names, so the text read is read, as for
+    `pre`."""
+    if cursor.extent.start.file is None:
+        return None
+    head = READ["text"][cursor.extent.start.offset:cursor.extent.end.offset]
+    cut = min([i for i in (head.find(b"{"), head.find(b";")) if i >= 0] or [len(head)])
+    m = THROWS_SAID.search(head[:cut].decode("utf-8", "replace"))
+    return [n.strip() for n in m.group(1).split(",") if n.strip()] if m else None
+
+
+def abi_entry(cursor):
+    """A public method, constructor or function that says no `pre` is the ABI: code that is not
+    proved may call it (REQUIREMENTS_v5 SHAPE-4). So its declaration says what it throws, `noexcept`
+    or `THROWS( E, ... )`, and it takes and gives no raw pointer: what it takes is safe for any
+    caller by its type, and a pointer's type says nothing of how many bytes are there (a window,
+    `subarray`, does). What is in a namespace `imp` is not the ABI, whatever its access: its callers
+    are proved. A class another uses is asked this where it is proved itself, not where it is used.
+    Of a class read where it stands in a program whose text is not shaped here (`stands WHY`, its
+    ABI that program's as written) a raw pointer is said, each one, and not refused. What is found
+    is refused once the class is read whole (read), so that any other refusal, which says more of
+    what is wrong, comes first. Under STRONG_ABI=v4 nothing is asked: v4's way in is a `_checked` name."""
+    if ABI_V4 or OPTIONS.get("used"):
+        return
+    p = cursor.semantic_parent
+    while p is not None and p.kind != CK.TRANSLATION_UNIT:
+        if p.kind == CK.NAMESPACE and p.spelling == "imp":
+            return
+        p = p.semantic_parent
+    if throws_said(cursor) is None and cursor.exception_specification_kind not in (
+            ci.ExceptionSpecificationKind.BASIC_NOEXCEPT, ci.ExceptionSpecificationKind.DYNAMIC_NONE):
+        ABI_FOUND.append((cursor, "'%s' is the ABI (public, no `pre`), and its declaration does not say what it throws: "
+                                  "noexcept, or THROWS( E, ... )" % cursor.spelling))
+    raw = (TK.POINTER, TK.MEMBERPOINTER, TK.CONSTANTARRAY, TK.INCOMPLETEARRAY)
+    found = [(p, "takes") for p in cursor.get_arguments() if p.type.get_canonical().kind in raw]
+    if cursor.kind != CK.CONSTRUCTOR and cursor.result_type.get_canonical().kind in raw:
+        found.append((cursor, "gives"))
+    for c, how in found:
+        if OPTIONS.get("stands"):
+            sys.stderr.write("prooc: %s: '%s' %s a raw pointer, said and not refused: it stands as written (%s)\n"
+                             % (where(c), cursor.spelling, how, OPTIONS["stands"]))
+        else:
+            ABI_FOUND.append((c, "'%s' is the ABI (public, no `pre`), and %s a raw pointer: a window (subarray) "
+                                 "says how many bytes are there, a pointer does not" % (cursor.spelling, how)))
 
 
 def pre_of(cursor, body, name):
@@ -1508,6 +1700,9 @@ def pre_of(cursor, body, name):
             break
         said.append(list(c.get_children())[-1])
         kinds.add(READ["text"][c.extent.start.offset:].startswith(b"STRONG_CHECK"))      # the word it stands at, in the text read
+    if True in kinds and not ABI_V4:
+        refuse(cursor, "STRONG_CHECK: REQUIREMENTS_v5 has none. What a weak caller needs is checked where a strong "
+                       "value is made, by its type; what is left is a declared throw (THROWS( E, ... ))")
     if len(kinds) > 1:
         refuse(cursor, "pre(...) and STRONG_CHECK on one method: it is either proved of its callers, or tested")
     tested = kinds == {True}
@@ -1647,6 +1842,19 @@ def read_params(cursor, klass, m):
         m.params.append((c.spelling, t))
 
 
+def part_class(call):
+    """The class of the part a call is on (`part.method( ... )`, a field of this class's type), read
+    as a used class; or None. Read from the call, since a part's field may be declared after the
+    methods that call it."""
+    callee = next(iter(call.get_children()), None)
+    base = [unparen(x) for x in callee.get_children()] if callee is not None and callee.kind == CK.MEMBER_REF_EXPR else []
+    field = base[0].referenced if len(base) == 1 and base[0].kind == CK.MEMBER_REF_EXPR else None
+    t = field.type.get_canonical() if field is not None and field.kind == CK.FIELD_DECL else None
+    if t is None or t.kind != TK.RECORD or buffer_of(t):
+        return None         # not a part: a buffer of bytes is read as an array (read_field)
+    return used_class(field, t).k
+
+
 def read_method(cursor, klass):
     """A method's declaration: (cxx.Method, MethodText). Its body is read after every method's
     declaration is (read_bodies)."""
@@ -1667,6 +1875,9 @@ def read_method(cursor, klass):
     if body is None:
         refuse(cursor, "a method with no body here: the model is the body")
     pre, m.tested = pre_of(cursor, body, m.name)
+    if not pre and (m.public or cursor.kind == CK.FUNCTION_DECL):
+        abi_entry(cursor)
+    m.throws_said = throws_said(cursor)
     m.words = words(body)
     m.throws = any(v.kind == CK.CXX_THROW_EXPR for v in body.walk_preorder())
     m.ends = any(system_call(v, ENDS + ("__assert_fail", "__assert_rtn", "_assert")) is not None for v in body.walk_preorder())
@@ -1679,6 +1890,18 @@ def read_method(cursor, klass):
                 made = [x for x in v.get_children() if x.kind not in (CK.TYPE_REF, CK.TEMPLATE_REF, CK.NAMESPACE_REF)]
                 if len(made) == 1 and chosen(u, unparen(made[0]), v).throws:
                     m.throws = True     # what its constructor throws, the method throws: it is not caught (no try is read)
+    for v in body.walk_preorder():        # a call of a method that may throw: what it throws, this throws (no try is read)
+        ref = v.referenced if v.kind == CK.CALL_EXPR else None
+        if ref is not None and ref.kind == CK.CXX_METHOD:
+            owner = ref.semantic_parent.spelling
+            of = None if owner == klass.name else klass.uses.get(owner) or part_class(v)   # a class it takes or makes, or a part's
+            table = ready_of(klass) if owner == klass.name else ready_of(of) if of is not None else {}
+            called = table.get(ref.spelling)
+            if called is not None and called.throws:
+                m.throws = True
+        elif ref is not None and ref.kind == CK.FUNCTION_DECL and used_function(ref) is not None:
+            if used_function(ref).methods[0].throws:
+                m.throws = True     # what a function of the set throws, this throws
     if (m.throws or m.ends) and klass.generic:
         refuse(cursor, "a throw, or an end of the process, in a class template")
     return m, MethodText(cursor, body, pre)
@@ -1783,11 +2006,23 @@ def neighbours(loop, shape):
     return ("sorted", a, count, op, loop)
 
 
+ABI_FOUND = []      # what abi_entry found, refused once the class is read whole (abi_entry)
+
+
 def read(cursor):
     """A class, or a function read as a class, as the command reads it: whole, and then what the
     comparison needs of a class template."""
+    del ABI_FOUND[:]
     if cursor.kind == CK.FUNCTION_DECL:
-        return read_function(cursor)
+        k = read_function(cursor)
+    else:
+        k = read_class_for_read(cursor)
+    if ABI_FOUND:
+        refuse(*ABI_FOUND[0])
+    return k
+
+
+def read_class_for_read(cursor):
     k, texts = read_whole(cursor)
     if k.generic:       # what the comparison with the C++ knows how to drive
         for m, text in zip(k.methods, texts):
@@ -1822,6 +2057,7 @@ def read_whole(cursor):
     texts = []
     ctor = inv = None
     ctors = []          # each constructor's cursor (where it is defined) and its pre( conditions ), as k.ctors
+    factories = []      # `static C checked( ... )`: each (Method, the cursor of its body's tests), as k.factories
     only = OPTIONS["only"]
     fields = []
     for c in cursor.get_children():
@@ -1882,6 +2118,9 @@ def read_whole(cursor):
             m.usr = c.get_usr()
             m.throws = any(v.kind == CK.CXX_THROW_EXPR for v in d.walk_preorder())
             pre, m.tested = pre_of(d, ([x for x in d.get_children() if x.kind == CK.COMPOUND_STMT] or [None])[0], k.name)
+            if not pre and c.access_specifier == ci.AccessSpecifier.PUBLIC:
+                abi_entry(d)
+            m.throws_said = throws_said(d)
             k.ctors.append(m)
             ctors.append((d, pre))
             ctor = ctor or d
@@ -1889,12 +2128,16 @@ def read_whole(cursor):
             body = [x for x in c.get_children() if x.kind == CK.COMPOUND_STMT]
             if not body or list(body[0].get_children()):
                 refuse(c, "a destructor that does something")
+        elif kind == CK.CXX_METHOD and c.is_static_method() and c.spelling == "checked":
+            factories.append(read_factory(c, k, cursor))
         elif kind == CK.CXX_METHOD:
             if c.is_virtual_method() or c.is_static_method():
                 refuse(c, "a virtual or static method (the spike reads plain methods)")
             if c.spelling.startswith("operator"):
                 refuse(c, "an operator")
             if gives_bytes(c, k) is not None:
+                if c.access_specifier == ci.AccessSpecifier.PUBLIC:
+                    abi_entry(c)
                 k.gives[c.spelling] = gives_bytes(c, k)      # owed nothing: it reads and writes nothing
             elif c.spelling == "invariant":
                 inv = invariant_of(c)
@@ -1947,7 +2190,64 @@ def read_whole(cursor):
     k.field = {f.name: f for f in k.fields}
     k.public = [m for m in k.methods if m.public]
     read_bodies(k, cursor, ctors, inv, texts, buffer_ctor=ctor)
+    for m, tests in factories:
+        read_factory_body(k, cursor, m, tests)
     return k, texts
+
+
+def read_factory(c, k, kc):
+    """`static C checked( P... ) THROWS( E )`: the way in for code that is not proved (REQUIREMENTS_v5
+    SHAPE-4), when C's constructor expects something of its caller. Its body is tests, each
+    `if ( condition ) { throw E(); }`, then `return C( p... );`, which makes one by the constructor
+    from the parameters as they were given. Read as one more constructor, which may throw: what is
+    owed of it is owed whatever it is given, for it expects nothing."""
+    m = cxx.Method("checked", False, c.access_specifier == ci.AccessSpecifier.PUBLIC, None, place=where(c))
+    if not m.public:
+        refuse(c, "a `checked` that is not public: it is the way in for code that is not proved")
+    if [t.spelling for t in c.get_tokens()][:3] != ["static", k.name, "checked"]:
+        refuse(c, "a static `checked` that does not give back a value of its own class")
+    read_params(c, k, m)
+    if any(not isinstance(t, (Int, GenT)) for _, t in m.params):
+        refuse(c, "a `checked` that takes other than numbers (not yet)")
+    m.usr = c.get_usr()
+    m.throws_said = throws_said(c)
+    if not m.throws_said:
+        refuse(c, "a `checked` that does not say what it throws: THROWS( E )")
+    body = [x for x in c.get_children() if x.kind == CK.COMPOUND_STMT]
+    if len(body) != 1:
+        refuse(c, "a `checked` with no body here")
+    stmts = list(body[0].get_children())
+    if not stmts or stmts[-1].kind != CK.RETURN_STMT:
+        refuse(c, "a `checked` that does not end by `return %s( ... );`" % k.name)
+    words = [t.spelling for t in stmts[-1].get_tokens()]
+    want = ["return", k.name, "("] + ",".join(n for n, _ in m.params).replace(",", " , ").split() + [")"]
+    if words[:len(want)] != want or words[len(want):] not in ([], [";"]):
+        refuse(stmts[-1], "a `checked` that does not end by `return %s( %s );`, its parameters as they were given"
+               % (k.name, ", ".join(n for n, _ in m.params)))
+    for x in stmts[:-1]:
+        parts = list(x.get_children())
+        if x.kind != CK.IF_STMT or len(parts) != 2 or not any(v.kind == CK.CXX_THROW_EXPR for v in parts[1].walk_preorder()):
+            refuse(x, "in a `checked`, what is not a test `if ( condition ) { throw E(); }`")
+    m.throws = bool(stmts[:-1])
+    return m, stmts[:-1]
+
+
+def read_factory_body(k, kc, m, tests):
+    """The tests of a `checked`, read as a constructor's body is (they read its parameters, and no
+    field); and the constructor its last line makes one by."""
+    if len(k.ctors) != 1:
+        refuse(kc, "a `checked` in a class of other than one constructor (not yet)")
+    m.makes = k.ctors[0]
+    if [t.lean() for _, t in m.makes.params] != [t.lean() for _, t in m.params] or m.makes.throws:
+        refuse(kc, "a `checked` that does not take what the constructor takes, or a constructor that throws (not yet)")
+    for v in (k.generic[1] if k.generic else []):
+        named(v)
+    for n, _ in m.params:
+        named(n)
+    body = BodyReader(k, kc, {}, in_ctor=True, method=m)
+    m.body = cxx.Block([body.stmt(x) for x in tests])
+    m.words = [w for x in tests for w in words(x)]
+    k.factories.append(m)
 
 
 def read_function(cursor):

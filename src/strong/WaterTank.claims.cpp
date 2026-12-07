@@ -13,8 +13,8 @@ CLAIM( a_full_tank_stays_full )
 {
   for ( uint32_t ml : all<uint32_t>() ) {
     Strong::WaterTank tank;
-    tank.fill_checked( ml );
-    HOLDS( tank.getLevel_checked() == 2000 );
+    tank.fill( ml );
+    HOLDS( tank.getLevel() == 2000 );
   }
 }
 
@@ -24,9 +24,9 @@ CLAIM( pouring_back_what_was_drawn_fills_it )
   for ( uint32_t drawn : all<uint32_t>() ) {
     for ( uint32_t ml : all<uint32_t>() ) {
       Strong::WaterTank tank;
-      tank.draw_checked( drawn );
-      tank.fill_checked( ml );
-      HOLDS( ml < drawn || tank.getLevel_checked() == 2000 );
+      tank.draw( drawn );
+      tank.fill( ml );
+      HOLDS( ml < drawn || tank.getLevel() == 2000 );
     }
   }
 }

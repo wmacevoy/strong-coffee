@@ -13,6 +13,9 @@ namespace Strong { struct caller { caller() {} }; }
 #endif
 namespace Strong { template <typename Iterator, typename Of = void> class subarray { Iterator first; uint64_t count; public: subarray( Iterator a, uint64_t n ) : first( a ), count( n ) {} uint64_t size() const { return count; } typename std::iterator_traits<Iterator>::value_type at( uint64_t i ) const { PROOC_INSIDE( i < count ); return *( first + i ); } }; }
 namespace Strong { template <uint64_t N, typename Of = void> class fixed { const unsigned char* first; public: explicit fixed( const unsigned char* a ) : first( a ) {} uint64_t size() const { return N; } unsigned char at( uint64_t i ) const { PROOC_INSIDE( i < N ); return first[i]; } }; }
+#ifndef THROWS
+#define THROWS( ... ) noexcept( false )
+#endif
 #ifndef STRONG_CHECK
 #define STRONG_CHECK( condition, from ) prooc_pre( condition )
 #endif
@@ -38,10 +41,10 @@ private:
   }
 
 public:
-  Histogram() : count(), total( 0 ), wrapped( false ) {}
+  Histogram() noexcept : count(), total( 0 ), wrapped( false ) {}
 
   /* One more of this value: false, and nothing counted, if its bin can hold no more. */
-  bool add( uint32_t value )
+  bool add( uint32_t value ) noexcept
   {
     if ( full( value ) ) {
       wrapped = true;
@@ -52,7 +55,7 @@ public:
   }
 
   /* The share of a bin in parts of `parts`; 0 if nothing is counted. */
-  uint32_t share( uint32_t bin, uint32_t parts ) const
+  uint32_t share( uint32_t bin, uint32_t parts ) const noexcept
   {
     if ( total == 0 || bin >= BINS ) {
       return 0;
@@ -60,7 +63,7 @@ public:
     return count[bin] * parts / total;
   }
 
-  uint32_t largest( void ) const
+  uint32_t largest( void ) const noexcept
   {
     uint32_t most = 0;
     for ( uint32_t i = 0; i < BINS; i++ ) {
@@ -71,7 +74,7 @@ public:
     return most;
   }
 
-  void reset( void )
+  void reset( void ) noexcept
   {
     memset( count, 0, sizeof( count ) );
     total = 0;

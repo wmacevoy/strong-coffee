@@ -13,6 +13,9 @@ namespace Strong { struct caller { caller() {} }; }
 #endif
 namespace Strong { template <typename Iterator, typename Of = void> class subarray { Iterator first; uint64_t count; public: subarray( Iterator a, uint64_t n ) : first( a ), count( n ) {} uint64_t size() const { return count; } typename std::iterator_traits<Iterator>::value_type at( uint64_t i ) const { PROOC_INSIDE( i < count ); return *( first + i ); } }; }
 namespace Strong { template <uint64_t N, typename Of = void> class fixed { const unsigned char* first; public: explicit fixed( const unsigned char* a ) : first( a ) {} uint64_t size() const { return N; } unsigned char at( uint64_t i ) const { PROOC_INSIDE( i < N ); return first[i]; } }; }
+#ifndef THROWS
+#define THROWS( ... ) noexcept( false )
+#endif
 #ifndef STRONG_CHECK
 #define STRONG_CHECK( condition, from ) prooc_pre( condition )
 #endif
@@ -45,10 +48,10 @@ public:
   std::string who( void ) const { return name; }
 
   /* The ledger's stamp of this clerk, in mark; whether it gave one. */
-  bool stamp( void ) { return ledger_stamp( book, mark, 8 ) >= 0; }
+  bool stamp( void ) noexcept { return ledger_stamp( book, mark, 8 ) >= 0; }
 
   /* One more note, to at most ROOM; how many there are. */
-  uint64_t note( void )
+  uint64_t note( void ) noexcept
   {
     if ( notes < ROOM ) {
       notes = notes + 1;

@@ -26,31 +26,31 @@ int main() {
     int which; in >> which;
     if (which == 0) {
       try {
-      unsigned long long r = me.size_checked();
-      std::printf("size_checked %llu inv=%d\n", r, (int)me.invariant());
-      } catch (int) { std::printf("size_checked pre\n"); }
+      unsigned long long r = me.size();
+      std::printf("size %llu inv=%d\n", r, (int)me.invariant());
+      } catch (int) { std::printf("size pre\n"); }
     }
     if (which == 1) {
       try {
       unsigned long long n0; in >> n0;
       uint32_t a0 = (uint32_t)n0;
-      unsigned long long r = me.at_checked(a0);
-      std::printf("at_checked %llu inv=%d\n", r, (int)me.invariant());
-      } catch (int) { std::printf("at_checked pre\n"); }
+      unsigned long long r = me.at(a0);
+      std::printf("at %llu inv=%d\n", r, (int)me.invariant());
+      } catch (int) { std::printf("at pre\n"); }
     }
     if (which == 2) {
       try {
       unsigned long long n0; in >> n0;
       uint32_t a0 = (uint32_t)n0;
-      unsigned long long r = me.add_checked(a0);
-      std::printf("add_checked %llu inv=%d\n", r, (int)me.invariant());
-      } catch (int) { std::printf("add_checked pre\n"); }
+      unsigned long long r = me.add(a0);
+      std::printf("add %llu inv=%d\n", r, (int)me.invariant());
+      } catch (int) { std::printf("add pre\n"); }
     }
     if (which == 3) {
       try {
-      unsigned long long r = me.serve_checked();
-      std::printf("serve_checked %llu inv=%d\n", r, (int)me.invariant());
-      } catch (int) { std::printf("serve_checked pre\n"); }
+      unsigned long long r = me.serve();
+      std::printf("serve %llu inv=%d\n", r, (int)me.invariant());
+      } catch (int) { std::printf("serve pre\n"); }
     }
   }
   return 0;

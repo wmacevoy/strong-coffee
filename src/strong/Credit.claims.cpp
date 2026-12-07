@@ -13,8 +13,8 @@ CLAIM( only_the_four_coins_are_taken )
 {
   for ( uint32_t coin : all<uint32_t>() ) {
     Strong::Credit credit;
-    credit.insert_checked( coin );
-    HOLDS( credit.getBalance_checked() == ( ( coin == 5 || coin == 10 || coin == 25 || coin == 100 ) ? coin : 0 ) );
+    credit.insert( coin );
+    HOLDS( credit.getBalance() == ( ( coin == 5 || coin == 10 || coin == 25 || coin == 100 ) ? coin : 0 ) );
   }
 }
 
@@ -24,9 +24,9 @@ CLAIM( nothing_is_left_once_paid )
   for ( uint32_t coin : all<uint32_t>() ) {
     for ( uint32_t price : all<uint32_t>() ) {
       Strong::Credit credit;
-      credit.insert_checked( coin );
-      credit.pay_checked( price );
-      HOLDS( credit.getBalance_checked() == 0 || price > coin );
+      credit.insert( coin );
+      credit.pay( price );
+      HOLDS( credit.getBalance() == 0 || price > coin );
     }
   }
 }
