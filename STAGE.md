@@ -118,8 +118,8 @@ What is **not** proved: that the edge prints the right words, and that it hands 
 price for a slot. Those are tested.
 
 `tools/prover` is a copy of the prover of the project `strong-domains` (formerly
-strong-domain-driven-design), from its main at 774439a, which has the collections (its item 45
-(f)) and reads REQUIREMENTS_v5's rule. So since 2026-12-07 this stage has no `_checked`: each
+strong-domain-driven-design), from its main at 62a1323, which has the collections (its item 45
+(f)), reads REQUIREMENTS_v5's rule, and makes its prelude and audit once. So since 2026-12-07 this stage has no `_checked`: each
 domain has one ABI, which every caller uses, and each entry says what it may throw. Here that is
 `noexcept` everywhere: a refused coin or a drink that cannot be made is an answer, not a throw. The
 older stages' branches still name the edge's methods `_checked`, REQUIREMENTS_v4's rule.

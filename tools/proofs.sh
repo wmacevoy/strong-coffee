@@ -15,7 +15,8 @@
 # them as proofs/DProof.lean, claims/D.claims.cpp and proofs/DClaimsProof.lean.
 #
 # tools/prover is a copy of the prover of strong-domains, where it is made and tested: its main
-# at 774439a, which reads REQUIREMENTS_v5 (no `_checked`; THROWS) and has the collections.
+# at 62a1323, which reads REQUIREMENTS_v5 (no `_checked`; THROWS), has the collections, and makes its
+# prelude and audit once (PROVER_CACHE).
 #
 # Needs Lean 4.36.0 (tools/lean.sh fetches it into .tools/) and a Python with libclang (pixi
 # install). Or set LEAN and PYTHON.
