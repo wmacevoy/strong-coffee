@@ -50,7 +50,7 @@ read what it finds, change only what it found, and show the check now passes.
 | `1-unsafe` | `make test` | nothing: the tests pass | written as it often is: one file, globals, `int` |
 | `2-safe` | the sanitizers, and seeded random commands (`make safe`, new) | five errors no test had reached: three reads or writes outside an array, two signed overflows | unsigned numbers, every index tested, text written with its size; nothing else |
 | `3-domains` | the same 6000 random commands, fed to this machine and to `2-safe`'s | the same 6000 answers: no answer changed, the wrong ones included | each rule moved into a class of its own under `src/strong/`, its state private, its rule written as `invariant()`; the reading and printing left in `src/machine.cpp`, the edge |
-| `4-errors` | `sh tools/proofs.sh --each` (the prover copied in) | five failures; followed up, nine broken rules, each kept as one input in `tests/counterexamples.cpp` | the methods the edge calls renamed `_checked`; claims written (`*.proof.cpp`, as they were named then); no fix yet |
+| `4-errors` | `sh tools/proofs.sh --each` (the prover copied in) | five failures; followed up, nine broken rules, each kept as one input in `tests/counterexamples.cpp` | each entry of a domain's ABI marked `noexcept`; claims written (`*.proof.cpp`, as they were named then); no fix yet |
 | `5-strong` | the same, after each fix | `proofs: PASS`, and each counterexample now holds | each error fixed in its domain |
 | `6-parts` | the same | that the rule spanning the domains (a sale takes a pod, a cup and the price) was in the edge, where no proof looks | a `Machine` that has the three as parts, and keeps that rule; proved |
 
@@ -96,7 +96,7 @@ private:
   wraps, which has a meaning; signed overflow has none.
 - **One ABI for every caller**, each entry saying what it may throw (`noexcept` here: a coin that
   is refused, or a drink that cannot be made, is an answer, not a throw). The edge and the proved
-  code call the same methods. The older stages' branches still end them in `_checked`, REQUIREMENTS_v4's rule.
+  code call the same methods.
 - **No pointer, reference or iterator into the state** is given out or kept.
 - **A part** is a field whose type is another domain (`Machine` has `Credit credit;`). It is made in
   the constructor's list and changed only by its own methods. Those that change it are statements,

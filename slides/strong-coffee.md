@@ -128,7 +128,7 @@ CLAIM( a_drink_is_sold_exactly_when_it_is_paid_for_and_can_be_made )
     for ( uint32_t price : all<uint32_t>() )
       for ( uint32_t pods : all<uint32_t>() )
         for ( uint32_t water : all<uint32_t>() )
-          HOLDS( Strong::vend_checked( credit, price, pods, water ) != 0
+          HOLDS( Strong::vend( credit, price, pods, water ) != 0
                  || ( credit >= price && pods > 0 && water >= 250 ) );
 ```
 
@@ -161,10 +161,10 @@ CLAIM( a_full_machine_sells_whenever_the_credit_covers_the_price )
         Strong::Credit credit;
         Strong::PodRack rack;
         Strong::WaterTank tank;
-        credit.insert_checked( coin );
-        HOLDS( Strong::vend_checked( credit.getBalance_checked(), price,
-                 rack.podsIn_checked( slot ), tank.getLevel_checked() ) == 0
-               || credit.getBalance_checked() < price );
+        credit.insert( coin );
+        HOLDS( Strong::vend( credit.getBalance(), price,
+                             rack.podsIn( slot ), tank.getLevel() ) == 0
+               || credit.getBalance() < price );
       }
 }
 ```
