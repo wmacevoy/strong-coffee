@@ -13,6 +13,9 @@ namespace Strong { struct caller { caller() {} }; }
 #endif
 namespace Strong { template <typename Iterator, typename Of = void> class subarray { Iterator first; uint64_t count; public: subarray( Iterator a, uint64_t n ) : first( a ), count( n ) {} uint64_t size() const { return count; } typename std::iterator_traits<Iterator>::value_type at( uint64_t i ) const { PROOC_INSIDE( i < count ); return *( first + i ); } }; }
 namespace Strong { template <uint64_t N, typename Of = void> class fixed { const unsigned char* first; public: explicit fixed( const unsigned char* a ) : first( a ) {} uint64_t size() const { return N; } unsigned char at( uint64_t i ) const { PROOC_INSIDE( i < N ); return first[i]; } }; }
+#ifndef THROWS
+#define THROWS( ... ) noexcept( false )
+#endif
 #ifndef STRONG_CHECK
 #define STRONG_CHECK( condition, from ) prooc_pre( condition )
 #endif
@@ -23,14 +26,14 @@ class Water
 public:
   static const uint32_t FULL = 1000;
 
-  Water() : ml( FULL ) {}
+  Water() noexcept : ml( FULL ) {}
 
-  uint32_t level() const { return ml; }
+  uint32_t level() const noexcept { return ml; }
 
   /* n ml taken out: they must be there. */
   void take( uint32_t n ) pre( n <= ml ) { prooc_pre( n <= ml ); ml = ml - n; }
 
-  void fill() { ml = FULL; }
+  void fill() noexcept { ml = FULL; }
 
   bool invariant() const { return ml <= FULL; }
 

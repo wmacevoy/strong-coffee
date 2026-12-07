@@ -9,7 +9,7 @@ namespace Proof
 
 macro "run_credit" : tactic =>
   `(tactic| (intros
-             simp only [Credit.new, Credit.insert_checked, Credit.pay_checked, Credit.getBalance_checked]
+             simp only [Credit.new, Credit.insert, Credit.pay, Credit.getBalance]
              all_goals (repeat' split)
              all_goals simp_all
              all_goals (try bv_omega)
@@ -22,7 +22,7 @@ theorem owed : CreditClaims.Owed where
   only_the_four_coins_are_taken_loop1 := by run_credit
   nothing_is_left_once_paid_loop2 := by
     intro coin price
-    simp only [Credit.new, Credit.insert_checked, Credit.pay_checked, Credit.getBalance_checked]
+    simp only [Credit.new, Credit.insert, Credit.pay, Credit.getBalance]
     by_cases hp : coin < price
     · by_cases h1 : coin = 5#32 ∨ coin = 10#32 ∨ coin = 25#32 ∨ coin = 100#32
       · rcases h1 with rfl | rfl | rfl | rfl <;> simp_all

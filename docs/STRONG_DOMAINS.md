@@ -174,7 +174,7 @@ Every claim about a program is held one of three ways. The work is moving claims
 
 | Held by | What it can hold | In the coffee machine |
 |---|---|---|
-| **Design**: a type, a place, a lint rule | what is true of the whole program, by its form | `private` state; the edge reaches a domain only by `_checked` names |
+| **Design**: a type, a place, a lint rule | what is true of the whole program, by its form | `private` state; an ABI that says what it throws (`noexcept`), and nothing in it that expects of its caller |
 | **Proof**: a statement derived from the code, for every input, audited | what one domain does: no memory error, it ends, the invariant holds, and its claims | the domains; `*.claims.cpp`; their laws |
 | **Test**: a run, on the inputs tried | what nothing else reaches yet, and whether the other two work | the edge (`make test`, `make safe`); the counterexamples |
 

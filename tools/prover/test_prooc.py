@@ -56,7 +56,7 @@ REFUSED = [
     ("signed bytes read as they are", gauge(extra="  void from(const char *p, unsigned long n) { if (n > 0) level = p[0]; }"), "the type 'char' is not one the model knows"),
     ("a view's pointer moved", gauge(extra="  void from(const unsigned char *p, unsigned long n) { const unsigned char *q = p + 1; if (n > 1) level = q[0]; }"), "made once from a view's own pointer"),
     ("the address of a field, used", gauge(extra="  uint32_t odd() { return *(&level); }"), "operator"),
-    ("a base class", "#pragma once\n#include <cstdint>\nclass B { public: B() {} bool invariant() const { return true; } };\nclass D : public B { public: D() { x = 0; } private: uint32_t x; };\n", "base class"),
+    ("a base class", "#pragma once\n#include <cstdint>\nclass B { public: B() noexcept {} bool invariant() const { return true; } };\nclass D : public B { public: D() { x = 0; } private: uint32_t x; };\n", "base class"),
     ("a global beside the class", gauge() + "uint32_t shared;\n", "at file scope"),
     ("a field the constructor does not assign", gauge(ctor="level = 0;"), "does not assign limit"),
     ("a field read in the constructor", gauge(ctor="level = 0; limit = level;"), "read in the constructor"),
@@ -72,7 +72,7 @@ REFUSED = [
     ("a view handed to something else", "#pragma once\n#include <cstdint>\n#include \"Bytes.hpp\"\nuint64_t other(Bytes d);\nclass A { public: A() { n = 0; }\n  void f(Bytes d) { n = other(d); }\nprivate: uint64_t n; };\n", "at file scope"),
     ("a call to a method written later", gauge(extra="  uint32_t f() { return later(); }\n  uint32_t later() const { return level; }"), "not written before this method"),
     ("a call inside an expression to a method that changes the object", gauge(extra="  uint32_t bump() { level = level + 1; return level; }\n  uint32_t f() { return bump() + 1; }"), "make the call a statement"),
-    ("a parameter of another class, changed", "#pragma once\n#include <cstdint>\nclass P { public: P() { v = 0; } void bump() { v = v + 1; } bool invariant() const { return true; } private: uint32_t v; };\nclass A { public: A() { n = 0; } void f(P p) { p.bump(); n = 0; } bool invariant() const { return true; } private: uint32_t n; };\n", "call expr"),
+    ("a parameter of another class, changed", "#pragma once\n#include <cstdint>\nclass P { public: P() noexcept { v = 0; } void bump() noexcept { v = v + 1; } bool invariant() const { return true; } private: uint32_t v; };\nclass A { public: A() { n = 0; } void f(P p) { p.bump(); n = 0; } bool invariant() const { return true; } private: uint32_t n; };\n", "call expr"),
     ("a parameter of a type that is no class read here", "#pragma once\n#include <cstdint>\nstruct S { int x; };\nclass A { public: A() { n = 0; } void f(S s) { n = 0; } bool invariant() const { return true; } private: uint32_t n; };\n", "at file scope"),
     ("a static member that is not const", gauge(extra="  static uint32_t shared;"), "state outside the object"),
     ("a memset of part of an array", "#pragma once\n#include <cstdint>\n#include <cstring>\nclass A { public: A() { v[0] = 0; v[1] = 0; }\n  void f() { memset(v, 0, 4); }\n  bool invariant() const { return true; }\nprivate: uint32_t v[2]; };\n", "memset( FIELD, BYTE, sizeof( FIELD ) )"),
@@ -90,11 +90,12 @@ REFUSED = [
     ("a class template that adds two of its type's values", "#pragma once\ntemplate <typename T, T A, T B> class G { public: G( T n ) : v( n ) {}\n  T twice() const { return v + v; }\n  bool invariant() const { return A <= v; }\nprivate: T v; };\n", "'<dependent type>' is not one the model knows"),
     ("a class template with a loop", "#pragma once\ntemplate <typename T, T A, T B> class G { public: G( T n ) : v( n ) {}\n  void f() { while ( A <= v ) { } }\n  bool invariant() const { return true; }\nprivate: T v; };\n", "a loop in a class template"),
     ("a class template of two types", "#pragma once\ntemplate <typename T, typename U> class G { public: G( T n ) : v( n ) {}\n  bool invariant() const { return true; }\nprivate: T v; };\n", "not of one type and values of that type"),
-    ("a proved method that is not a way in calls a _checked one", gauge(extra="  void set_checked( uint32_t n ) { if ( n <= limit ) { level = n; } }\n  void fill() { set_checked( limit ); }"), "which is not a `_checked` way in"),
-    ("a proved method that is not a way in takes a _checked value", "#pragma once\n#include <cstdint>\nclass N_checked { public: N_checked( uint32_t n ) : v( n ) {}\n  uint32_t number() const { return v; }\n  bool invariant() const { return true; }\nprivate: uint32_t v; };\nclass A { public: A() : v( 0 ) {}\n  void set( N_checked n ) { v = n.number(); }\n  bool invariant() const { return true; }\nprivate: uint32_t v; };\n", "which is not a `_checked` way in"),
+    ("v4: a proved method that is not a way in calls a _checked one", gauge(extra="  void set_checked( uint32_t n ) { if ( n <= limit ) { level = n; } }\n  void fill() { set_checked( limit ); }"), "which is not a `_checked` way in"),
+    ("v4: a proved method that is not a way in takes a _checked value", "#pragma once\n#include <cstdint>\nclass N_checked { public: N_checked( uint32_t n ) : v( n ) {}\n  uint32_t number() const { return v; }\n  bool invariant() const { return true; }\nprivate: uint32_t v; };\nclass A { public: A() : v( 0 ) {}\n  void set( N_checked n ) { v = n.number(); }\n  bool invariant() const { return true; }\nprivate: uint32_t v; };\n", "which is not a `_checked` way in"),
+    ("STRONG_CHECK (REQUIREMENTS_v5 has none)", gauge(extra="  void set_checked( uint32_t n ) { STRONG_CHECK( n <= limit, 0 ); level = n; }").replace("#pragma once\n", "#pragma once\n#define STRONG_CHECK( c, f ) __builtin_assume( c )\n", 1), "REQUIREMENTS_v5 has none"),
     ("a thrown value made of the state: what is thrown is not read", "#pragma once\n#include <cstdint>\n#include <stdexcept>\n#include <string>\nclass A { public: A() { n = 0; }\n  void f() { if ( n > 0 ) throw std::length_error( std::to_string( n ) ); }\n  bool invariant() const { return true; }\nprivate: uint32_t n; };\n", "a thrown value made of more than literals"),
     ("a throw of a number", "#pragma once\n#include <cstdint>\nclass A { public: A() { n = 0; }\n  void f() { if ( n > 0 ) throw 1; }\n  bool invariant() const { return true; }\nprivate: uint32_t n; };\n", "not of a value of a class"),
-    ("a call of a method that may throw", "#pragma once\n#include <cstdint>\n#include <stdexcept>\nclass A { public: A() { n = 0; }\n  void f() { if ( n > 0 ) throw std::logic_error( \"no\" ); }\n  void g() { f(); }\n  bool invariant() const { return true; }\nprivate: uint32_t n; };\n", "which may throw"),
+    ("a call of a method that may end the process (a call of one that may throw is read since 2026-12-04: sample/thrown)", "#pragma once\n#include <cstdint>\n#include <cstdlib>\nclass A { public: A() { n = 0; }\n  void f() { if ( n > 0 ) abort(); }\n  void g() { f(); }\n  bool invariant() const { return true; }\nprivate: uint32_t n; };\n", "which may end the process"),
     ("an assert compiled away (NDEBUG): what follows may not rest on it", "#pragma once\n#define NDEBUG\n#include <cassert>\n#include <cstdint>\nclass A { public: A() { n = 0; }\n  uint32_t f() { assert( n == 0 ); return n; }\n  bool invariant() const { return true; }\nprivate: uint32_t n; };\n", "an assert compiled away"),
     ("an end of the process given the state", "#pragma once\n#include <cstdint>\n#include <cstdlib>\nclass A { public: A() { n = 0; }\n  void f() { if ( n > 0 ) exit( n ); }\n  bool invariant() const { return true; }\nprivate: uint32_t n; };\n", "given more than literals"),
     ("a call of the system's that is not just before an end", "#pragma once\n#include <cstdint>\n#include <cstdio>\nclass A { public: A() { n = 0; }\n  void f() { fprintf( stderr, \"no\\n\" ); n = 1; }\n  bool invariant() const { return true; }\nprivate: uint32_t n; };\n", "not in the spike's subset"),
@@ -119,10 +120,17 @@ def refusals():
             open(path, "w").write(source)
             shutil.copy(os.path.join(HERE, "model", "Bytes.hpp"), d)
             r = subprocess.run([sys.executable, os.path.join(HERE, "prooc.py"), path, "-o", os.path.join(d, "gen")],
-                               capture_output=True, text=True)
+                               capture_output=True, text=True,
+                               env=dict(os.environ, STRONG_ABI="v4") if name.startswith("v4: ") else None)
             wrote = os.path.exists(os.path.join(d, "gen"))
             check("refused: " + name, r.returncode == 2 and expect in r.stderr and not wrote,
                   "(exit %d) %s" % (r.returncode, r.stderr.strip()[-200:]))
+
+
+# Written by REQUIREMENTS_v4's rule (a way in that tests with STRONG_CHECK), read under STRONG_ABI=v4.
+# None is left in the samples (bounded is made by v5's, the owner's B, 2026-12-04); the v4 cases are
+# of edits, run with STRONG_ABI=v4 by their names ("v4: ").
+V4_CLASSES = set()
 
 
 def prove(edit, klass):
@@ -131,21 +139,23 @@ def prove(edit, klass):
         work = os.path.join(d, "w")
         shutil.copytree(HERE, work, ignore=shutil.ignore_patterns("build", "gen", "__pycache__"))
         edit(work)
+        v4 = {"STRONG_ABI": "v4"} if set(klass.split()) & V4_CLASSES else {}
         r = subprocess.run(["sh", os.path.join(work, "prove.sh")] + klass.split(), capture_output=True, text=True,
-                           env=dict(os.environ, LEAN=LEAN, PYTHON=sys.executable, SUBJECT=os.path.join(work, "sample")))
+                           env=dict(os.environ, LEAN=LEAN, PYTHON=sys.executable, SUBJECT=os.path.join(work, "sample"), **v4))
         return r.returncode, r.stdout + r.stderr
 
 
 def ingress(edit):
     """As prove(), for the sample's classes about bounded numbers, then ingress.py: the rule
     between code that is proved and code that is not."""
-    names = "bounded_of bounded_checked_of Tank".split()
+    names = "bounded_of Tank".split()
     with tempfile.TemporaryDirectory() as d:
         work = os.path.join(d, "w")
         shutil.copytree(HERE, work, ignore=shutil.ignore_patterns("build", "gen", "__pycache__"))
         shutil.rmtree(os.path.join(work, "sample", "stats"))      # the other samples' classes are not proved here
         edit(work)
         env = dict(os.environ, LEAN=LEAN, PYTHON=sys.executable, SUBJECT=os.path.join(work, "sample"), STRONG="strong")
+        env.pop("STRONG_ABI", None)
         r = subprocess.run(["sh", os.path.join(work, "prove.sh")] + names, capture_output=True, text=True, env=env)
         if r.returncode:
             return r.returncode, r.stdout + r.stderr
@@ -213,7 +223,7 @@ RED = [
     ("the C++ no longer tests that there is room: the copy may pass the buffer's end, and the safety proof fails", "Holder",
      replace("sample/held/holder.h", "    if ( n > held.len() ) {\n      return false;\n    }\n", ""), 1, "HolderProof.lean"),
     ("the buffer is made of a number that is not a constant: refused", "Holder",
-     replace("sample/held/holder.h", "Holder() : held( ROOM ), kept( 0 ) {}", "Holder() : held( 2 * ROOM ), kept( 0 ) {}"), 2, "not a literal or a constant"),
+     replace("sample/held/holder.h", "Holder() noexcept : held( ROOM ), kept( 0 ) {}", "Holder() noexcept : held( 2 * ROOM ), kept( 0 ) {}"), 2, "not a literal or a constant"),
     ("as it is: proved, a call of a function outside the program by its contract among them", "Gather", lambda work: None, 0, "PROVED Gather"),
     ("the C++ tells the function outside it has 64 bytes of room where it has 32: the contract is broken, and the safety proof fails", "Gather",
      replace("sample/outside/gather.h", "int n = take_in( room, 32 );", "int n = take_in( room, 64 );"), 1, "GatherProof.lean"),
@@ -246,9 +256,9 @@ RED = [
     ("no proof: draft.py writes one, and its second automatic proof closes what the reader's reads below its test rest on", "Envelope",
      lambda work: os.remove(os.path.join(work, "proofs", "EnvelopeProof.lean")), 0, "PROVED Envelope"),
     ("the C++ reads a ninth byte where it tests for eight: past its end, and read's proof fails", "Envelope",
-     replace("sample/view/envelope.h", "| b[7];", "| b[8];"), 1, "EnvelopeProof.lean"),
+     replace("sample/view/envelope.h", "| data.at( 7 );", "| data.at( 8 );"), 1, "EnvelopeProof.lean"),
     ("no proof, and the C++ reads a ninth byte where it tests for eight: the second automatic proof does not close it either: LEFT", "Envelope",
-     lambda work: (replace("sample/view/envelope.h", "| b[7];", "| b[8];")(work), os.remove(os.path.join(work, "proofs", "EnvelopeProof.lean"))), 1, "statements LEFT by draft.py"),
+     lambda work: (replace("sample/view/envelope.h", "| data.at( 7 );", "| data.at( 8 );")(work), os.remove(os.path.join(work, "proofs", "EnvelopeProof.lean"))), 1, "statements LEFT by draft.py"),
     ("take drops its test that the seat is free: a seat taken twice counts once, and the invariant's proof fails", "Seats",
      replace("sample/made/seats.h", "    if ( at >= 16 || sat[at] == 1 ) {", "    if ( at >= 16 ) {"), 1, "SeatsProof.lean"),
     ("take no longer moves `used`: a seat may be taken past it, and the invariant's proof fails", "Seats",
@@ -311,9 +321,26 @@ RED = [
     ("as it is, a function that is not a method, over a pointer and a length: proved", "frame_begins", lambda work: None, 0, "PROVED frame_begins"),
     ("the function reads its fourth byte having seen that there are three: the safety proof fails", "frame_begins",
      replace("sample/wire/frame.h", "if ( n < 4 ||", "if ( n < 3 ||"), 1, "frame_beginsProof.lean"),
-    ("as it is, a method over a pointer and a length: proved", "Checksum", lambda work: None, 0, "PROVED Checksum"),
+    ("as it is, a method over a window (subarray): proved", "Checksum", lambda work: None, 0, "PROVED Checksum"),
     ("the method reads the byte at its length: the proof fails", "Checksum",
-     replace("sample/wire/frame.h", "i < len; i++", "i <= len; i++"), 1, "ChecksumProof.lean"),
+     replace("sample/wire/frame.h", "i < data.size(); i++", "i <= data.size(); i++"), 1, "ChecksumProof.lean"),
+    # REQUIREMENTS_v5 SHAPE-4: the ABI (public, no pre) says what it throws, and takes and gives no raw pointer
+    ("REQ5/SHAPE-4: a method of the ABI says neither noexcept nor THROWS: refused", "Checksum",
+     replace("sample/wire/frame.h", "uint32_t get( void ) const noexcept", "uint32_t get( void ) const"), 2, "does not say what it throws"),
+    ("REQ5/SHAPE-4: a constructor of the ABI says neither noexcept nor THROWS: refused", "Checksum",
+     replace("sample/wire/frame.h", "Checksum() noexcept :", "Checksum() :"), 2, "does not say what it throws"),
+    ("REQ5/SHAPE-4: a method of the ABI takes a pointer and its length, not a window: refused", "Checksum",
+     lambda work: (replace("sample/wire/frame.h", "void add( Strong::subarray<const unsigned char*> data ) noexcept",
+                           "void add( const unsigned char* data, uint64_t len ) noexcept")(work),
+                   replace("sample/wire/frame.h", "i < data.size(); i++", "i < len; i++")(work),
+                   replace("sample/wire/frame.h", "sum += data.at( i );", "sum += data[i];")(work),
+                   replace("sample/wire/frame.h", "bytes += data.size();", "bytes += len;")(work)), 2, "takes a raw pointer"),
+    ("REQ5/SHAPE-4: a function read where it stands takes a raw pointer: said, not refused, and proved", "frame_begins",
+     lambda work: None, 0, "'frame_begins' takes a raw pointer, said and not refused"),
+    ("REQ5/SHAPE-4: the same function, not said to stand: its raw pointer is refused", "frame_begins",
+     lambda work: open(os.path.join(work, "from", "frame_begins"), "w").write("wire/frame.h function\n"), 2, "takes a raw pointer"),
+    ("REQ5/SHAPE-4: a method that gives a raw pointer, of a class not said to stand: refused", "Label",
+     replace("from/Label", "stands ", "# stands "), 2, "a raw pointer: a window (subarray)"),
     ("as it is, a class and the type its methods take: both proved", "Percent Dial", lambda work: None, 0, "PROVED Dial"),
     ("the type's constructor lets 101 through: the type's own proof fails", "Percent Dial",
      replace("sample/stats/dial.h", "value( raw % 101 )", "value( raw % 102 )"), 1, "PercentProof.lean"),
@@ -331,22 +358,28 @@ RED = [
     ("a method expects too little for what it does (a place up to the number used, not below it): its proof fails", "Shelf",
      replace("sample/stats/grade.h", "pre( i < used )", "pre( i <= used )"), 1, "ShelfProof.lean"),
     ("a method says nothing of what it expects, and reads any place: its proof fails", "Shelf",
-     replace("sample/stats/grade.h", "const pre( i < used ) {", "const {"), 1, "ShelfProof.lean"),
-    ("as it is, a class template, proved once of every type and bounds, and a class that takes and makes a bounded number", "bounded_of bounded_checked_of Tank", lambda work: None, 0, "PROVED Tank"),
+     replace("sample/stats/grade.h", "const pre( i < used ) {", "const noexcept {"), 1, "ShelfProof.lean"),
+    ("as it is, a class template, proved once of every type and bounds, and a class that takes and makes a bounded number", "bounded_of Tank", lambda work: None, 0, "PROVED Tank"),
     ("the template's constructor expects only the upper bound: the template's own proof fails", "bounded_of",
      replace("sample/strong/bounded.h", "pre( A <= raw && raw <= B )", "pre( raw <= B )"), 1, "bounded_ofProof.lean"),
-    ("a class makes a bounded number of any number: that class's proof fails, not the template's", "bounded_of bounded_checked_of Tank",
+    ("a class makes a bounded number of any number: that class's proof fails, not the template's", "bounded_of Tank",
      replace("sample/strong/tank.h", "Level to( n % 101 );", "Level to( n );"), 1, "TankProof.lean"),
-    ("the bounds are wider than the class's array (0 to 101): its proof fails", "bounded_of bounded_checked_of Tank",
+    ("the bounds are wider than the class's array (0 to 101): its proof fails", "bounded_of Tank",
      replace("sample/strong/tank.h", "static const uint32_t FULL = 100;", "static const uint32_t FULL = 101;"), 1, "TankProof.lean"),
-    ("a bound the type cannot hold (-1, of an unsigned type): the compiler refuses it", "bounded_of bounded_checked_of Tank",
+    ("a bound the type cannot hold (-1, of an unsigned type): the compiler refuses it", "bounded_of Tank",
      replace("sample/strong/tank.h", "bounded<0, FULL, uint32_t>", "bounded<-1, FULL, uint32_t>"), 1, "cannot be narrowed"),
-    ("the checked type's test lets the lower bound go: its own proof fails", "bounded_checked_of",
-     replace("sample/strong/bounded.h", "STRONG_CHECK( A <= raw && raw <= B, from );", "STRONG_CHECK( raw <= B, from );"), 1, "bounded_checked_ofProof.lean"),
-    ("the checked type tests nothing: it is made of anything, and its own proof fails, so no class that takes one may rest on its bounds (from gosh, 2026-11-26)", "bounded_checked_of",
-     replace("sample/strong/bounded.h", "  {\n    STRONG_CHECK( A <= raw && raw <= B, from );\n  }", "  {\n  }"), 1, "bounded_checked_ofProof.lean"),
-    ("a proved method that is not a way in tests what it is given when the program runs: refused", "bounded_of bounded_checked_of Tank",
-     replace("sample/strong/tank.h", "    Level to( n % 101 );", "    STRONG_CHECK( n <= FULL, caller() );\n    Level to( n );"), 2, "which is not a `_checked` way in"),
+    ("checked's test lets the lower bound go: the template's own proof fails", "bounded_of",
+     replace("sample/strong/bounded.h", "if ( !( A <= raw && raw <= B ) ) {", "if ( !( raw <= B ) ) {"), 1, "bounded_ofProof.lean"),
+    ("checked tests nothing: one is made of anything, and the template's own proof fails, so no class that takes one may rest on its bounds (from gosh, 2026-11-26)", "bounded_of",
+     replace("sample/strong/bounded.h", "if ( !( A <= raw && raw <= B ) ) {", "if ( !( raw <= raw ) ) {"), 1, "bounded_ofProof.lean"),
+    ("a class names what a class it uses brings already (out_of_bounds, of bounded_of): written once, and proved (from gosh, 2026-12-04: Session and CryptoException)", "bounded_of Tank",
+     lambda work: open(os.path.join(work, "from", "Tank"), "a").write("needs strong/bounded.h out_of_bounds\n"), 0, "PROVED Tank"),
+    ("checked says nothing of what it throws: refused", "bounded_of",
+     replace("sample/strong/bounded.h", "static bounded_of checked( T raw ) THROWS( out_of_bounds )", "static bounded_of checked( T raw )"), 2, "THROWS( E )"),
+    ("checked makes one of what it was not given: refused", "bounded_of",
+     replace("sample/strong/bounded.h", "return bounded_of( raw );", "return bounded_of( A );"), 2, "its parameters as they were given"),
+    ("a proved method tests what it is given when the program runs (STRONG_CHECK): refused", "bounded_of Tank",
+     replace("sample/strong/tank.h", "    Level to( n % 101 );", "    STRONG_CHECK( n <= FULL, caller() );\n    Level to( n );"), 2, "REQUIREMENTS_v5 has none"),
     ("a class named before the type it uses is proved: refused", "Dial", lambda work: None, 1, "which is not proved yet"),
     ("as it is, a proof of a set: two objects of one class, and a function of the set called in it", "fits Jar",
      lambda work: None, 0, "PROVED Jar, as claims/Jar.claims.cpp says it"),
@@ -368,17 +401,58 @@ RED = [
      replace("sample/has/station.h", "if ( water.level() < SHOT || tray.room() < DRIP ) return 0;", "if ( water.level() < SHOT ) return 0;"),
      1, "a proof does not hold (proofs/StationProof.lean)"),
     ("the tray says it has 10 ml more room than it has: the tray is still proved (it keeps its own invariant), and the station is not", "Water Tray Station",
-     replace("sample/has/tray.h", "uint32_t room() const { return FULL - ml; }", "uint32_t room() const { return FULL - ml + 10; }"),
+     replace("sample/has/tray.h", "uint32_t room() const noexcept { return FULL - ml; }", "uint32_t room() const noexcept { return FULL - ml + 10; }"),
      1, "PROVED Tray"),
     ("the station counts two shots for one: the rule that spans it and the tray is broken: the station is not proved", "Water Tray Station",
      replace("sample/has/station.h", "    shots = shots + 1;", "    shots = shots + 2;"), 1, "a proof does not hold (proofs/StationProof.lean)"),
+    ("as it is, a function that makes a local value of a class and changes it by its methods: proved", "Bounds larger",
+     lambda work: None, 0, "PROVED larger"),
+    ("the function asks the local for its greatest before giving it a number: what greatest expects is not kept: not proved", "Bounds larger",
+     replace("sample/local/bounds.h", "  bounds.add( a );\n  bounds.add( b );\n  return bounds.greatest();", "  return bounds.greatest();"),
+     1, "a proof does not hold (proofs/largerProof.lean)"),
+    ("the function changes the local in a loop: refused (a local is changed only in the body's own statements)", "Bounds larger",
+     replace("sample/local/bounds.h", "  bounds.add( a );\n  bounds.add( b );", "  for ( uint32_t i = 0; i < 2; i++ ) bounds.add( a );\n  bounds.add( b );"),
+     2, "a call that changes a local value of a class"),
+    ("as it is, calls of a method that may throw: one proved never to throw, one that declares it: proved", "Pile smaller least_or_throw",
+     lambda work: None, 0, "PROVED least_or_throw"),
+    ("smaller gives the pile a number only when a > b, and nothing before asking otherwise: it may throw, declares nothing, and is not proved never to", "Pile smaller",
+     replace("sample/thrown/pile.h", "  Pile pile;\n  pile.add( a );\n  pile.add( b );\n", "  Pile pile;\n  if ( a > b ) pile.add( a );\n"),
+     1, "a proof does not hold (proofs/smallerProof.lean)"),
+    ("least_or_throw's THROWS is taken out: it is owed never to throw, which is not so: not proved", "Pile least_or_throw",
+     replace("sample/thrown/pile.h", "inline uint32_t least_or_throw( uint32_t a ) THROWS( std::logic_error )", "inline uint32_t least_or_throw( uint32_t a ) noexcept"),
+     1, "least_or_throwProof.lean"),
+    ("a throw declared in a file of options (throws least: ...), as v4 did: refused (REQUIREMENTS_v5: by THROWS, and nowhere else)", "Pile",
+     replace("from/Pile", "thrown/pile.h\n", "thrown/pile.h\nthrows least: asked before any number was given\n"),
+     2, "declares a throw by THROWS"),
+    ("Pile::least's THROWS is taken out: it is owed never to throw, which is not so: not proved", "Pile",
+     replace("sample/thrown/pile.h", "  uint32_t least() const THROWS( std::logic_error )", "  uint32_t least() const noexcept"),
+     1, "PileProof.lean"),
+    ("a call that may throw, inside an expression: refused (its throw is passed on only from a statement of its own)", "Pile smaller",
+     replace("sample/thrown/pile.h", "  pile.add( b );\n  return pile.least();", "  pile.add( b );\n  return pile.least() + 0;"),
+     2, "where its throw is not passed on"),
+    ("as it is, a whole calls its part's method that may throw, and declares the throw: proved (since 2026-12-07)", "Pile Lowest",
+     lambda work: None, 0, "PROVED Lowest"),
+    ("Lowest::least's THROWS is taken out: owed never to throw, which is not so: not proved (since 2026-12-07)", "Pile Lowest",
+     replace("sample/thrown/lowest.h", "  uint32_t least() const THROWS( std::logic_error ) { return pile.least(); }", "  uint32_t least() const noexcept { return pile.least(); }"),
+     1, "LowestProof.lean"),
+    ("as it is, a claim calls a method that may throw, where a number was given: proved (since 2026-12-07)", "Pile",
+     lambda work: None, 0, "PROVED Pile, as claims/Pile.claims.cpp says it"),
+    ("a claim asks the least of a pile given nothing: it throws, so the claim does not hold (since 2026-12-07)", "Pile",
+     replace("claims/Pile.claims.cpp", "    p.add( x );\n    HOLDS( p.least() == x );", "    HOLDS( p.least() == x );"),
+     1, "a HOLDS of claims/Pile.claims.cpp is not proved"),
+    ("as it is, a function that calls a function of the set, each named with its namespaces: proved", "Bounds imp_greater greater",
+     lambda work: None, 0, "PROVED greater"),
+    ("the boundary's from/ file leaves out `uses imp_greater`: the function it calls is not in its text, which does not compile: refused", "Bounds imp_greater greater",
+     replace("from/greater", "uses imp_greater\n", ""), 1, "use of undeclared identifier 'imp'"),
+    ("a function named by its spelling alone, which two functions have: refused, not guessed", "Bounds imp_greater greater",
+     replace("from/greater", "function Measure::greater", "function greater"), 2, "2 definitions of a function greater"),
     ("the station is named before a part it has: refused, not guessed", "Water Station Tray",
      lambda work: None, 1, "it uses Tray, which is not proved yet"),
     ("a part is copied: refused (a part is changed by its own methods and nothing else)", "Water Tray Station",
-     replace("sample/has/station.h", "  uint32_t pulled() const { return shots; }", "  uint32_t pulled() const { Tray t = tray; return t.held(); }"),
+     replace("sample/has/station.h", "  uint32_t pulled() const noexcept { return shots; }", "  uint32_t pulled() const noexcept { Tray t = tray; return t.held(); }"),
      2, "a local of a class's type that is not made by its constructor"),
     ("a part left out of the constructor's list (C++ would make it anyway): refused, it is made where it is written", "Water Tray Station",
-     replace("sample/has/station.h", "Station() : water(), tray(), shots( 0 ) {}", "Station() : water(), shots( 0 ) {}"),
+     replace("sample/has/station.h", "Station() noexcept : water(), tray(), shots( 0 ) {}", "Station() noexcept : water(), shots( 0 ) {}"),
      2, "the constructor does not assign tray"),
     ("the C++ says a weaker invariant, level <= limit || true: still proved (the invariant is in the C++, for its reader)", "Gauge",
      replace("model/Gauge.hpp", "return level <= limit;", "return level <= limit || true;"), None, ""),
@@ -387,7 +461,7 @@ RED = [
     ("as it is: proved, a constructor that tests what it is given and throws, and fills and copies its bytes", "Mark", lambda work: None, 0, "PROVED Mark"),
     ("the constructor drops its test of the view's length: the copy may pass the view's end, and its safety proof fails", "Mark",
      lambda work: (replace("sample/made/mark.h", "    if ( n != 8 ) {\n      throw std::length_error( \"a mark is made of 8 bytes\" );\n    }\n", "")(work),
-                   replace("from/Mark", "throws new_s: a mark is made of 8 bytes, and what it is given may not be\n", "")(work)),
+                   replace("sample/made/mark.h", "  Mark( const char* s, uint64_t n ) THROWS( std::length_error )", "  Mark( const char* s, uint64_t n ) noexcept")(work)),
      1, "MarkProof.lean"),
     ("the constructor fills its head with ones: a new object breaks the invariant, and its proof fails", "Mark",
      replace("sample/made/mark.h", "memset( bytes, 0, 4 );", "memset( bytes, 1, 4 );"), 1, "MarkProof.lean"),
@@ -448,75 +522,67 @@ def red():
         check("%s: %s" % (klass, name), got == code and expect in out, "(exit %d) %s" % (got, out.strip()[-300:]))
 
 
+V5_WEAK = """/* code that is not proved, written by REQUIREMENTS_v5's rule: it calls the ABI by its names */
+#include "local/bounds.h"
+#include "thrown/pile.h"
+#include <stdexcept>
+
+inline uint32_t from_outside( uint32_t a, uint32_t b )
+{
+  Pile pile;
+  pile.add( a );
+  try {
+    return least_or_throw( b ) + a;
+  } catch ( const std::logic_error& ) {
+    return 0;
+  }
+}
+"""
+
+
+def ingress_v5(weak):
+    """ingress.py by REQUIREMENTS_v5's rule, on Bounds (whose least and greatest say pre), Pile
+    (whose least THROWS) and least_or_throw, with WEAK as code that is not proved beside them."""
+    names = "Bounds larger Pile Lowest smaller least_or_throw imp_greater greater".split()
+    with tempfile.TemporaryDirectory() as d:
+        work = os.path.join(d, "w")
+        shutil.copytree(HERE, work, ignore=shutil.ignore_patterns("build", "gen", "__pycache__"))
+        shutil.rmtree(os.path.join(work, "sample", "stats"))
+        open(os.path.join(work, "sample", "weak", "v5.h"), "w").write(weak)
+        env = dict(os.environ, LEAN=LEAN, PYTHON=sys.executable, SUBJECT=os.path.join(work, "sample"))
+        env.pop("STRONG_ABI", None)
+        r = subprocess.run(["sh", os.path.join(work, "prove.sh")] + names, capture_output=True, text=True, env=env)
+        if r.returncode:
+            return r.returncode, r.stdout + r.stderr
+        r = subprocess.run([sys.executable, os.path.join(work, "ingress.py")] + names, capture_output=True, text=True, env=env)
+        return r.returncode, r.stdout + r.stderr
+
+
 def ingress_cases():
+    got, out = ingress_v5(V5_WEAK)
+    check("ingress, v5: code that is not proved calls the ABI by its own names, and a method that THROWS: accepted, each place listed",
+          got == 0 and "ingress: ok" in out and "each by the ABI" in out and "v5.h:" in out,
+          "(exit %d) %s" % (got, out.strip()[-300:]))
+    got, out = ingress_v5(V5_WEAK.replace("  pile.add( a );\n", "  pile.add( a );\n  Bounds bounds;\n  bounds.add( a );\n  a = bounds.greatest();\n"))
+    check("ingress, v5: code that is not proved calls a method that says pre (its place is imp, where callers are proved): refused",
+          got == 1 and "calls greatest, which in Bounds expects something of its caller" in out and "a `pre` is only in `imp`" in out,
+          "(exit %d) %s" % (got, out.strip()[-300:]))
     got, out = ingress(lambda work: None)
-    check("ingress: as it is, code that is not proved comes in by a checked type and method: accepted",
-          got == 0 and "ingress: ok" in out, "(exit %d) %s" % (got, out.strip()[-300:]))
-    got, out = ingress(replace("sample/weak/outside.h", "tank.fill_checked( LevelChecked( anything ) );",
+    check("ingress: as it is, code that is not proved makes a Level by Level::checked, and fills a Tank with it: accepted",
+          got == 0 and "ingress: ok" in out and "outside.h:16: tank.fill( Level::checked( anything ) );" in out,
+          "(exit %d) %s" % (got, out.strip()[-300:]))
+    got, out = ingress(replace("sample/weak/outside.h", "tank.fill( Level::checked( anything ) );",
                                "tank.fill( Level( anything ) );"))
     check("ingress: code that is not proved makes a bounded number itself, tested by nothing: refused",
           got == 1 and "outside.h:" in out and "makes a Level" in out, "(exit %d) %s" % (got, out.strip()[-300:]))
-    got, out = ingress(replace("sample/weak/outside.h", "  return true;", "  return tank.at() <= 100;"))
-    check("ingress: code that is not proved calls a proved method by a name that is not _checked, though nothing could fail: refused",
-          got == 1 and "calls at on tank" in out, "(exit %d) %s" % (got, out.strip()[-300:]))
-    # A proved object is held by its name where the name is in scope: a local, to the end of its
-    # block; another object of that name after it is not the proved one.
-    blocks = """inline uint32_t two_kinds( uint32_t anything )
-{
-  if ( anything <= 100 ) {
-    Tank kept;
-    kept.fill_checked( LevelChecked( anything ) );%s
-  }
-  struct Other { uint32_t at() const { return 0; } };
-  Other kept;
-  return kept.at();
-}
-"""
-    got, out = ingress(replace("sample/weak/outside.h", "  return true;\n}\n", "  return true;\n}\n\n" + blocks % ""))
-    check("ingress: a local of a proved class, and after its block another of the same name that is not: accepted",
-          got == 0 and "ingress: ok" in out, "(exit %d) %s" % (got, out.strip()[-300:]))
-    got, out = ingress(replace("sample/weak/outside.h", "  return true;\n}\n", "  return true;\n}\n\n" + blocks % "\n    anything = kept.at();"))
-    check("ingress: the same, and the proved one called by a name that is not _checked inside its block: refused",
-          got == 1 and "calls at on kept" in out and out.count("calls at on kept") == 1, "(exit %d) %s" % (got, out.strip()[-300:]))
-    # A file that says what a proved class's name is itself, as a type that is not proved, means
-    # its own by the name, and the proved one only as ::NAME.
-    own = """namespace Elsewhere {
-struct Gauge { uint32_t at() const { return 0; } };
-typedef Gauge Tank;
-inline uint32_t read( const Tank& tank ) { return tank.at(); }%s
-}
-"""
-    def writes(more):
-        def edit(work):
-            open(os.path.join(work, "sample", "weak", "elsewhere.h"), "w").write(own % more)
-        return edit
-    got, out = ingress(writes(""))
-    check("ingress: a file's own typedef of the proved class's name, for a type that is not proved: accepted",
-          got == 0 and "ingress: ok" in out, "(exit %d) %s" % (got, out.strip()[-300:]))
-    got, out = ingress(writes("\ninline uint32_t also( const Strong::Tank& real ) { return real.at(); }"))
-    check("ingress: the same file, and the proved class by its whole name, called by a name that is not _checked: refused",
-          got == 1 and "calls at on real" in out and "on tank" not in out, "(exit %d) %s" % (got, out.strip()[-300:]))
-    # A class of the proved one's name in another namespace, in another file: a file that does not
-    # see the proved one's namespace means the other by the bare name (item 45 (e)).
-    other = "namespace Other {\nstruct Tank { uint32_t at() const { return 0; } };\n}\n"
-    def elsewhere(use):
-        def edit(work):
-            open(os.path.join(work, "sample", "weak", "other.h"), "w").write(other)
-            open(os.path.join(work, "sample", "weak", "use.h"), "w").write('#include "weak/other.h"\n#include "strong/tank.h"\n' + use)
-        return edit
-    level = "inline uint32_t level( const Tank& tank ) { return tank.at(); }\n"
-    got, out = ingress(elsewhere("namespace Other {\n" + level + "}\n"))
-    check("ingress: another namespace's class of the proved one's name, by its bare name where the proved one's namespace is not seen: accepted",
-          got == 0 and "ingress: ok" in out, "(exit %d) %s" % (got, out.strip()[-300:]))
-    got, out = ingress(elsewhere("namespace Strong {\n" + level + "}\n"))
-    check("ingress: the bare name inside the proved one's namespace, called by a name that is not _checked: refused",
-          got == 1 and "calls at on tank" in out and "use.h" in out, "(exit %d) %s" % (got, out.strip()[-300:]))
-    got, out = ingress(elsewhere("using namespace Strong;\n" + level))
-    check("ingress: the bare name where the file says `using namespace` of the proved one's: refused",
-          got == 1 and "calls at on tank" in out and "use.h" in out, "(exit %d) %s" % (got, out.strip()[-300:]))
-    got, out = ingress(elsewhere("namespace Other {\ninline uint32_t real( const Strong::Tank& tank ) { return tank.at(); }\n}\n"))
-    check("ingress: the proved one by its namespace's name, from another namespace: refused",
-          got == 1 and "calls at on tank" in out and "use.h" in out, "(exit %d) %s" % (got, out.strip()[-300:]))
+    # By v5's rule a call is refused by the method's name, on any object (ingress.py reads words: it
+    # refuses more, never less); the scope of a proved object's name is read under v4 only.
+    got, out = ingress_v5(V5_WEAK + """
+struct Other { uint32_t greatest() const { return 0; } };
+inline uint32_t other_kind() { Other kept; return kept.greatest(); }
+""")
+    check("ingress, v5: another class's method of the same name as one that says pre: refused too (words, not meanings)",
+          got == 1 and "calls greatest, which in Bounds expects something of its caller" in out, "(exit %d) %s" % (got, out.strip()[-300:]))
     def moved(work):
         shutil.move(os.path.join(work, "sample", "weak", "outside.h"), os.path.join(work, "sample", "strong", "outside.h"))
     got, out = ingress(moved)
@@ -962,8 +1028,8 @@ def fixed_windows():
 #include <cstdint>
 class A {
 public:
-  A() : n( 0 ) {}
-  void f( Strong::fixed<4> d ) { n = d.at( 0 ); n = n + d.at( %s ); n = n + d.size(); }
+  A() noexcept : n( 0 ) {}
+  void f( Strong::fixed<4> d ) noexcept { n = d.at( 0 ); n = n + d.at( %s ); n = n + d.size(); }
   bool invariant() const { return true; }
 private:
   uint64_t n;
@@ -994,9 +1060,9 @@ def looping_asks():
 #include <cstdint>
 class C {
 public:
-  C() : n( 0 ) {}
-  void set( uint64_t v ) { n = v; if ( n > 9 ) { n = 9; } }
-  uint64_t steps() const { uint64_t k = 0; for ( uint64_t i = 0; i < n; i = i + 1 ) { k = k + 1; } return k; }
+  C() noexcept : n( 0 ) {}
+  void set( uint64_t v ) noexcept { n = v; if ( n > 9 ) { n = 9; } }
+  uint64_t steps() const noexcept { uint64_t k = 0; for ( uint64_t i = 0; i < n; i = i + 1 ) { k = k + 1; } return k; }
   bool invariant() const { return n <= 9; }
 private:
   uint64_t n;

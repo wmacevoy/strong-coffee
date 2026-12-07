@@ -11,11 +11,11 @@ namespace Strong {
 class Credit
 {
 public:
-  Credit() { balance = 0; }
+  Credit() noexcept { balance = 0; }
 
   /* A coin put in: 5, 10, 25 or 100 cents, while the balance stays at most 1000. Any other is
      refused: it is not taken, and comes back out. */
-  bool insert_checked( uint32_t cents )
+  bool insert( uint32_t cents ) noexcept
   {
     if ( cents != 5 && cents != 10 && cents != 25 && cents != 100 ) return false;
     if ( cents > 1000 - balance ) return false;
@@ -23,11 +23,11 @@ public:
     return true;
   }
 
-  uint32_t getBalance_checked() const { return balance; }
+  uint32_t getBalance() const noexcept { return balance; }
 
   /* A price paid from the balance: what comes back is the change, and nothing is left. A price
      more than the balance is not paid: nothing changes, and no change comes back. */
-  uint32_t pay_checked( uint32_t price )
+  uint32_t pay( uint32_t price ) noexcept
   {
     if ( price > balance ) return 0;
     uint32_t change = balance - price;
@@ -36,7 +36,7 @@ public:
   }
 
   /* Everything put in, given back. */
-  uint32_t refund_checked()
+  uint32_t refund() noexcept
   {
     uint32_t all = balance;
     balance = 0;

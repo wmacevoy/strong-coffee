@@ -26,15 +26,15 @@ public:
   static const uint32_t CUP = 250;    /* ml of water a cup takes */
   static const uint32_t OWED = 1000;  /* the most the machine owes at once, in cents */
 
-  Machine() : credit(), rack(), tank(), change( 0 ) {}
+  Machine() noexcept : credit(), rack(), tank(), change( 0 ) {}
 
   /* A coin put in: taken if the credit takes it and the machine would owe no more than 10.00. */
-  bool insert_checked( uint32_t cents )
+  bool insert( uint32_t cents ) noexcept
   {
-    if ( cents > OWED - credit.getBalance_checked() - change ) return false;
-    uint32_t before = credit.getBalance_checked();
-    credit.insert_checked( cents );
-    return credit.getBalance_checked() != before;
+    if ( cents > OWED - credit.getBalance() - change ) return false;
+    uint32_t before = credit.getBalance();
+    credit.insert( cents );
+    return credit.getBalance() != before;
   }
 
   /* A drink from a slot, at a price. It answers
@@ -43,21 +43,21 @@ public:
        2  sold out (or no such slot)
        3  out of water
      and changes nothing unless it is sold. */
-  uint32_t buy_checked( uint32_t slot, uint32_t price )
+  uint32_t buy( uint32_t slot, uint32_t price ) noexcept
   {
-    uint32_t paid = credit.getBalance_checked();
+    uint32_t paid = credit.getBalance();
     if ( paid < price ) return 1;
-    if ( rack.podsIn_checked( slot ) == 0 ) return 2;
-    if ( tank.getLevel_checked() < CUP ) return 3;
-    rack.take_checked( slot );
-    tank.draw_checked( CUP );
-    credit.pay_checked( price );
+    if ( rack.podsIn( slot ) == 0 ) return 2;
+    if ( tank.getLevel() < CUP ) return 3;
+    rack.take( slot );
+    tank.draw( CUP );
+    credit.pay( price );
     change = change + ( paid - price );
     return 0;
   }
 
   /* The change of what was sold, given back. */
-  uint32_t takeChange_checked()
+  uint32_t takeChange() noexcept
   {
     uint32_t c = change;
     change = 0;
@@ -65,32 +65,32 @@ public:
   }
 
   /* Everything owed, given back: the credit, and any change. */
-  uint32_t refund_checked()
+  uint32_t refund() noexcept
   {
-    uint32_t all = credit.getBalance_checked() + change;
-    credit.refund_checked();
+    uint32_t all = credit.getBalance() + change;
+    credit.refund();
     change = 0;
     return all;
   }
 
   /* Pods put in a slot, if they fit (the rack's own rule). */
-  bool restock_checked( uint32_t slot, uint32_t pods )
+  bool restock( uint32_t slot, uint32_t pods ) noexcept
   {
     if ( slot >= 4 ) return false;
-    uint32_t before = rack.podsIn_checked( slot );
-    rack.restock_checked( slot, pods );
-    return pods == 0 || rack.podsIn_checked( slot ) != before;
+    uint32_t before = rack.podsIn( slot );
+    rack.restock( slot, pods );
+    return pods == 0 || rack.podsIn( slot ) != before;
   }
 
   /* Water poured in; what does not fit runs over (the tank's own rule). */
-  void fill_checked( uint32_t ml ) { tank.fill_checked( ml ); }
+  void fill( uint32_t ml ) noexcept { tank.fill( ml ); }
 
-  uint32_t getBalance_checked() const { return credit.getBalance_checked(); }
-  uint32_t podsIn_checked( uint32_t slot ) const { return rack.podsIn_checked( slot ); }
-  uint32_t getLevel_checked() const { return tank.getLevel_checked(); }
+  uint32_t getBalance() const noexcept { return credit.getBalance(); }
+  uint32_t podsIn( uint32_t slot ) const noexcept { return rack.podsIn( slot ); }
+  uint32_t getLevel() const noexcept { return tank.getLevel(); }
 
   /* It never owes more than 10.00: the credit and the change together. */
-  bool invariant() const { return change <= OWED - credit.getBalance_checked(); }
+  bool invariant() const { return change <= OWED - credit.getBalance(); }
 
 private:
   Credit credit;

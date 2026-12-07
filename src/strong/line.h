@@ -12,19 +12,19 @@ class Line
 public:
   static const uint32_t MOST = 64;
 
-  Line() : ticket(), count( 0 ) {}
+  Line() noexcept : ticket(), count( 0 ) {}
 
-  uint32_t size_checked() const { return count; }
+  uint32_t size() const noexcept { return count; }
 
   /* The ticket at a place in line, the first at 0 (0 past the end). */
-  uint32_t at_checked( uint32_t place ) const
+  uint32_t at( uint32_t place ) const noexcept
   {
     if ( place >= count ) return 0;
     return ticket[place];
   }
 
   /* A ticket put at the end of the line, if there is room and it is greater than the last. */
-  bool add_checked( uint32_t t )
+  bool add( uint32_t t ) noexcept
   {
     if ( count >= MOST ) return false;
     if ( count > 0 && t <= ticket[count - 1] ) return false;
@@ -34,7 +34,7 @@ public:
   }
 
   /* The first in line, served and taken off it (0 if there is none). */
-  uint32_t serve_checked()
+  uint32_t serve() noexcept
   {
     if ( count == 0 ) return 0;
     uint32_t first = ticket[0];

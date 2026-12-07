@@ -19,15 +19,15 @@ CLAIM( a_full_machine_sells_exactly_when_the_credit_covers_the_price )
       for ( uint32_t slot : all<uint32_t>( 0, 3 ) ) {
         /* two machines given the same coin: one shows what was paid, the other buys */
         Strong::Machine paid;
-        paid.insert_checked( coin );
+        paid.insert( coin );
         Strong::Machine machine;
-        machine.insert_checked( coin );
-        machine.buy_checked( slot, price );
-        HOLDS( paid.getBalance_checked() < price
-               || ( machine.podsIn_checked( slot ) == 9 && machine.getLevel_checked() == 1750 && machine.getBalance_checked() == 0 ) );
-        HOLDS( paid.getBalance_checked() >= price
-               || ( machine.podsIn_checked( slot ) == 10 && machine.getLevel_checked() == 2000
-                    && machine.getBalance_checked() == paid.getBalance_checked() ) );
+        machine.insert( coin );
+        machine.buy( slot, price );
+        HOLDS( paid.getBalance() < price
+               || ( machine.podsIn( slot ) == 9 && machine.getLevel() == 1750 && machine.getBalance() == 0 ) );
+        HOLDS( paid.getBalance() >= price
+               || ( machine.podsIn( slot ) == 10 && machine.getLevel() == 2000
+                    && machine.getBalance() == paid.getBalance() ) );
       }
     }
   }

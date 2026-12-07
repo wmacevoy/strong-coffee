@@ -10,18 +10,18 @@ structure Line.Owed : Prop where
   new_safe : Line.new.isSome
   /-- A new object satisfies the invariant. -/
   new_inv : ∀ (me : Line), Line.new = some me → Line.Inv me
-  /-- `size_checked` commits no memory error, from any state that satisfies the invariant. -/
-  size_checked_safe : ∀ (me : Line), Line.Inv me → (Line.size_checked me).isSome
-  /-- `size_checked` is const: it leaves the state as it was. -/
-  size_checked_same : ∀ (me : Line) (me' : Line) (r : BitVec 32), Line.size_checked me = some (me', r) → me' = me
-  /-- `at_checked` commits no memory error, from any state that satisfies the invariant. -/
-  at_checked_safe : ∀ (me : Line) (place : BitVec 32), Line.Inv me → (Line.at_checked me place).isSome
-  /-- `at_checked` is const: it leaves the state as it was. -/
-  at_checked_same : ∀ (me : Line) (place : BitVec 32) (me' : Line) (r : BitVec 32), Line.at_checked me place = some (me', r) → me' = me
-  /-- `add_checked` commits no memory error, from any state that satisfies the invariant. -/
-  add_checked_safe : ∀ (me : Line) (t : BitVec 32), Line.Inv me → (Line.add_checked me t).isSome
-  /-- `add_checked` leaves the invariant true. -/
-  add_checked_inv : ∀ (me : Line) (t : BitVec 32) (me' : Line) (r : BitVec 8), Line.Inv me → Line.add_checked me t = some (me', r) → Line.Inv me'
-  /-- `serve_checked` ends, commits no memory error, and leaves the invariant true, from any state
+  /-- `size` commits no memory error, from any state that satisfies the invariant. -/
+  size_safe : ∀ (me : Line), Line.Inv me → (Line.size me).isSome
+  /-- `size` is const: it leaves the state as it was. -/
+  size_same : ∀ (me : Line) (me' : Line) (r : BitVec 32), Line.size me = some (me', r) → me' = me
+  /-- `at` commits no memory error, from any state that satisfies the invariant. -/
+  at_safe : ∀ (me : Line) (place : BitVec 32), Line.Inv me → (Line.«at» me place).isSome
+  /-- `at` is const: it leaves the state as it was. -/
+  at_same : ∀ (me : Line) (place : BitVec 32) (me' : Line) (r : BitVec 32), Line.«at» me place = some (me', r) → me' = me
+  /-- `add` commits no memory error, from any state that satisfies the invariant. -/
+  add_safe : ∀ (me : Line) (t : BitVec 32), Line.Inv me → (Line.add me t).isSome
+  /-- `add` leaves the invariant true. -/
+  add_inv : ∀ (me : Line) (t : BitVec 32) (me' : Line) (r : BitVec 8), Line.Inv me → Line.add me t = some (me', r) → Line.Inv me'
+  /-- `serve` ends, commits no memory error, and leaves the invariant true, from any state
   that satisfies it. -/
-  serve_checked_ends : ∀ (me : Line), Line.Inv me → ∃ (fuel : Nat) (me' : Line) (r : BitVec 32), Line.serve_checked fuel me = some (me', r) ∧ Line.Inv me'
+  serve_ends : ∀ (me : Line), Line.Inv me → ∃ (fuel : Nat) (me' : Line) (r : BitVec 32), Line.serve fuel me = some (me', r) ∧ Line.Inv me'

@@ -29,10 +29,10 @@ theorem owed : MachineClaims.Owed where
     have hl := htl1 (by decide)
     -- the machine after the coin: its credit holds b1, its rack and tank are new, no change owed
     have hm0 : Machine.new = some ⟨c0, r0, t0, 0#32⟩ := by simp [Machine.new, hc0, hr0, ht0]
-    have hm1 : ∀ m0 : Machine, m0 = ⟨c0, r0, t0, 0#32⟩ → ∃ c r, Machine.insert_checked m0 coin = some (⟨c, r0, t0, 0#32⟩, r) ∧
-        Credit.Inv c ∧ Credit.getBalance_checked c = some (c, b1) := by
+    have hm1 : ∀ m0 : Machine, m0 = ⟨c0, r0, t0, 0#32⟩ → ∃ c r, Machine.insert m0 coin = some (⟨c, r0, t0, 0#32⟩, r) ∧
+        Credit.Inv c ∧ Credit.getBalance c = some (c, b1) := by
       intro m0 e; subst e
-      simp only [Machine.insert_checked, hcb0]
+      simp only [Machine.insert, hcb0]
       by_cases big : coin > 1000#32 - 0#32 - 0#32
       · have : b1 = 0#32 := by
           rw [← hb1]; rw [if_neg]; intro ⟨_, h⟩; bv_omega
@@ -41,7 +41,7 @@ theorem owed : MachineClaims.Owed where
       · exact ⟨c1, if b1 = 0#32 then 0#8 else 1#8, by simp [hx1, hcb1, show ¬ 1000#32 < coin by bv_omega], hci1, hcb1⟩
     obtain ⟨c, r, hins, hci, hcb⟩ := hm1 _ rfl
     obtain ⟨c2, w2, hw2, hci2, hcb2⟩ := Credit.Laws.pay c price b1 hci hcb
-    simp only [hm0, hins, Machine.buy_checked, Machine.getBalance_checked, Machine.podsIn_checked, Machine.getLevel_checked,
+    simp only [hm0, hins, Machine.buy, Machine.getBalance, Machine.podsIn, Machine.getLevel,
       hcb, hp10, htl0]
     by_cases a : b1 < price
     · simp [hins, a, hcb, hp10, htl0]

@@ -5,7 +5,7 @@ of Clang and refuses nothing: what it is given was read, and checked, by reader.
 import re
 
 from cxx import (Byte, Call, Cmp, Compl, Conv, Count, Div, Elem, Lit, LNot, Logic, Name, NonZero,  # noqa: F401
-                 OtherCall, Made, FieldDo, Paren, Bin, SignedBin, Shift, Size, Truth, Value,
+                 OtherCall, Made, FieldDo, LocalDo, Paren, Bin, SignedBin, Shift, Size, Truth, Value,
                  Block, Break, CallStmt, Compound, Continue, Decl, ForLoop, Ite, Fill, Memcpy, Memset, ObjDecl, OutCall, OutDo, Ret, walk,
                  Seq, Set, Skip, Sorted, Step, Sub, Bswap, Gives, Throw, End, ViewDecl, WhileLoop, walk)
 from cxxtypes import OPTIONS, ClassT, GenT, binders, convert, lean_name, result_type
@@ -78,7 +78,8 @@ class Writer:
         if isinstance(e, OtherCall):
             m = e.method
             return "((← %s.%s%s%s %s%s)).2" % (e.klass.k.name, lean_name(m.name), e.klass.ga, " ‹FUEL›" if m.fuel else "",
-                                              ("me." if e.field else "") + lean_name(e.obj), "".join(" " + self.expr(a) for a in e.args))
+                                              "%s.raw" % e.klass.k.name if e.fn else ("me." if e.field else "") + lean_name(e.obj),
+                                              "".join(" " + self.expr(a) for a in e.args))
         if isinstance(e, Bswap):
             return "(Prooc.bswap %s)" % self.expr(e.e)
         if isinstance(e, Sub):      # part of a view, or of an array, handed on: none unless it is within
@@ -188,6 +189,15 @@ class Writer:
             return "if %s%s then" % ("¬ " if negate else "", text)
         return "if %s(← %s) then" % ("!" if negate else "", text)
 
+    def throws_at(self, e):
+        """Whether a value is a call of a method that may throw: its Lean text is then an Outcome,
+        unwrapped where it stands (`let .gave v := ... | return thrown`)."""
+        return isinstance(e, (Call, OtherCall)) and e.method.throws
+
+    def pass_on(self, pad, outcome, x="_"):
+        """What a call threw, this throws, with the state as the call left it."""
+        return "%slet .gave %s := %s | %s" % (pad, x, outcome, self.say_return(None, "thrown"))
+
     def say_return(self, value, outcome=None):
         if self.m.throws or self.m.ends:        # what it gives back is a Prooc.Outcome
             value = "." + outcome if outcome else "(.gave %s)" % value
@@ -200,7 +210,9 @@ class Writer:
             if top is None:
                 continue
             for x in walk(top):
-                if isinstance(x, (Set, Compound, Step)):
+                if isinstance(x, LocalDo):
+                    names.add(x.x)
+                elif isinstance(x, (Set, Compound, Step)):
                     if isinstance(x.target, Name) and x.target.what != "field":
                         names.add(x.target.x)
                     else:
@@ -403,19 +415,42 @@ class Writer:
             f = self.k.field[s.field]
             value = sum(s.byte << (8 * i) for i in range(f.type.width // 8))
             out.append("%sme := { me with %s := Vector.replicate %d %d#%d }" % (pad, lean_name(f.name), f.count, value, f.type.width))
+        elif isinstance(s, CallStmt) and s.call.method.throws:
+            out.append("%slet «called» ← %s" % (pad, self.call(s.call)))
+            if not s.call.method.const:
+                out.append("%sme := «called».1" % pad)
+            out.append(self.pass_on(pad, "«called».2"))
         elif isinstance(s, CallStmt):
             call = self.call(s.call)
             out.append("%sme := (← %s).1" % (pad, call) if not s.call.method.const else "%slet _ ← %s" % (pad, call))
+        elif isinstance(s, FieldDo) and s.method.throws:
+            out.append("%slet «called» ← %s.%s%s%s me.%s%s" % (pad, s.klass.k.name, lean_name(s.method.name), s.klass.ga,
+                       " ‹FUEL›" if s.method.fuel else "", lean_name(s.field), "".join(" " + self.expr(a) for a in s.args)))
+            out.append("%sme := { me with %s := «called».1 }" % (pad, lean_name(s.field)))
+            out.append(self.pass_on(pad, "«called».2"))
         elif isinstance(s, FieldDo):        # the part becomes what its method leaves it
             out.append("%sme := { me with %s := (← %s.%s%s%s me.%s%s).1 }"
                        % (pad, lean_name(s.field), s.klass.k.name, lean_name(s.method.name), s.klass.ga,
                           " ‹FUEL›" if s.method.fuel else "", lean_name(s.field), "".join(" " + self.expr(a) for a in s.args)))
+        elif isinstance(s, LocalDo) and s.method.throws:
+            out.append("%slet «called» ← %s.%s%s%s %s%s" % (pad, s.klass.k.name, lean_name(s.method.name), s.klass.ga,
+                       " ‹FUEL›" if s.method.fuel else "", lean_name(s.x), "".join(" " + self.expr(a) for a in s.args)))
+            out.append("%s%s := «called».1" % (pad, lean_name(s.x)))
+            out.append(self.pass_on(pad, "«called».2"))
+        elif isinstance(s, LocalDo):        # the local becomes what its method leaves it
+            out.append("%s%s := (← %s.%s%s%s %s%s).1"
+                       % (pad, lean_name(s.x), s.klass.k.name, lean_name(s.method.name), s.klass.ga,
+                          " ‹FUEL›" if s.method.fuel else "", lean_name(s.x), "".join(" " + self.expr(a) for a in s.args)))
         elif isinstance(s, ObjDecl):
             made = "%s.%s%s%s" % (s.klass.k.name, s.ctor.name, s.klass.ga, "".join(" " + self.expr(a) for a in s.args))
             if s.ctor.throws:       # what it throws, this throws: it is not caught
                 out.append("%slet .gave %s ← %s | %s" % (pad, lean_name(s.x), made, self.say_return(None, "thrown")))
             else:
-                out.append("%slet %s ← %s" % (pad, lean_name(s.x), made))
+                out.append("%slet %s%s ← %s" % (pad, "mut " if s.changed else "", lean_name(s.x), made))
+        elif isinstance(s, Decl) and self.throws_at(s.value):
+            out.append(self.pass_on(pad, self.expr(s.value), "«gave»"))
+            self.scope.append((s.x, s.type.lean()))
+            out.append("%slet mut %s : %s := «gave»" % (pad, lean_name(s.x), s.type.lean()))
         elif isinstance(s, Decl):
             value = self.expr(s.value)
             self.scope.append((s.x, s.type.lean()))
@@ -431,7 +466,14 @@ class Writer:
             out.append("%slet «called» ← %s" % (pad, call))
             if not s.value.method.const:
                 out.append("%sme := «called».1" % pad)
-            out.append(pad + self.say_return("«called».2"))
+            if s.value.method.throws:
+                out.append(self.pass_on(pad, "«called».2", "«gave»"))
+                out.append(pad + self.say_return("«gave»"))
+            else:
+                out.append(pad + self.say_return("«called».2"))
+        elif isinstance(s, Ret) and self.throws_at(s.value):
+            out.append(self.pass_on(pad, self.expr(s.value), "«gave»"))
+            out.append(pad + self.say_return("«gave»"))
         elif isinstance(s, Ret):
             out.append(pad + self.say_return(self.expr(s.value) if s.value is not None else "()"))
         elif isinstance(s, Throw) and self.in_ctor:     # no object is made
@@ -545,6 +587,25 @@ def emit_ctor(k, c):
     return L
 
 
+def emit_factory(k, c):
+    """`checked`'s model: its tests, each of which gives back that it threw; then the constructor's
+    model, which is `none` if what that expects is not so. So `checked` is safe for every argument
+    only if its tests are at least what the constructor expects."""
+    body = Writer(k, in_ctor=True)
+    lines = []
+    body.stmts(c.body, 1, lines)
+    if lines and lines[-1].strip() == "pure ()":
+        lines.pop()
+    cb = "".join(" (%s : %s)" % (lean_name(n), t.lean()) for n, t in c.params)
+    ca = "".join(" " + lean_name(n) for n, _ in c.makes.params)
+    made = "(%s)" % k.lt if k.generic else k.name
+    return ["/-- `checked`, the way in for code that is not proved: it tests, and may throw; else it makes one by",
+            "the constructor, from what it was given. -/",
+            "def checked%s%s : Option (Prooc.Outcome %s) := do" % (k.gb, cb, made)] + lines + [
+            "  let me ← %s.%s%s%s" % (k.name, c.makes.name, k.ga, ca),
+            "  return .gave me", ""]
+
+
 def collections(k):
     """For each array the invariant says is in order (a loop over neighbours, Sorted): its view, what
     it holds as a list, and THE BRIDGE, that its being in order is the list's being `Pairwise`, so a
@@ -606,6 +667,8 @@ def emit_model(k, src):
               "what is owed of each method read holds from any state. -/", ""]
     for c in k.ctors or ([] if k.only else [None]):     # (a function is read as a class with no state: made by `new`, of nothing)
         L += emit_ctor(k, c)
+    for c in k.factories:
+        L += emit_factory(k, c)
     for m in k.methods:
         lines = []
         body = Writer(k, method=m)

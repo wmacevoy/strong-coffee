@@ -13,6 +13,9 @@ namespace Strong { struct caller { caller() {} }; }
 #endif
 namespace Strong { template <typename Iterator, typename Of = void> class subarray { Iterator first; uint64_t count; public: subarray( Iterator a, uint64_t n ) : first( a ), count( n ) {} uint64_t size() const { return count; } typename std::iterator_traits<Iterator>::value_type at( uint64_t i ) const { PROOC_INSIDE( i < count ); return *( first + i ); } }; }
 namespace Strong { template <uint64_t N, typename Of = void> class fixed { const unsigned char* first; public: explicit fixed( const unsigned char* a ) : first( a ) {} uint64_t size() const { return N; } unsigned char at( uint64_t i ) const { PROOC_INSIDE( i < N ); return first[i]; } }; }
+#ifndef THROWS
+#define THROWS( ... ) noexcept( false )
+#endif
 #ifndef STRONG_CHECK
 #define STRONG_CHECK( condition, from ) prooc_pre( condition )
 #endif
@@ -26,7 +29,7 @@ private:
   uint32_t used;
 
 public:
-  Shelf() : slots(), used( 0 ) {}
+  Shelf() noexcept : slots(), used( 0 ) {}
 
   void add( uint32_t v ) pre( used < 8 )
   {
@@ -36,7 +39,7 @@ public:
 
   uint32_t at( uint32_t i ) const pre( i < used ) { return slots[i]; }
 
-  uint32_t first( void ) const
+  uint32_t first( void ) const noexcept
   {
     if ( used == 0 )
       return 0;

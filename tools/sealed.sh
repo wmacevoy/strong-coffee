@@ -38,6 +38,11 @@ show = lambda b: subprocess.run(['git', 'show', b + ':src/strong/Machine.proof.l
 r = show('6-parts')
 old = (r if r.returncode == 0 else show('origin/6-parts')).stdout
 assert old, 'sealed: no 6-parts branch to read its Machine proof from'
+# read in today's names: REQUIREMENTS_v5 dropped `_checked` (`Credit.pay_checked` is `Credit.pay`; `at` is `«at»`
+# in Lean), so that what refuses it is the seal and not a name that is gone
+old = re.sub(r'\b(\w+)\.(\w+)_checked\b', lambda m: '%s.%s' % (m.group(1), '«at»' if m.group(2) == 'at' else m.group(2)), old)
+old = re.sub(r'\b(\w+)_checked_(safe|same|inv|ends)\b', r'\1_\2', old)
+old = re.sub(r'\b(\w+)_checked\b', r'Machine.\1', old)
 put('MachineReachesInside', 'import MachineOwed\nimport all MachineModel\nimport CreditProof\nimport PodRackProof\nimport WaterTankProof\nsection\n', old)
 PY
 cd "$W"

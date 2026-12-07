@@ -25,16 +25,16 @@ namespace Laws
 /-- THE SORTED CLAIM, as a collection says it. -/
 theorem sorted (o : Line) : Inv o → (view_ticket o).Pairwise (· < ·) := fun h => ((inv_iff o).1 h).2
 
-theorem size (o : Line) (n : BitVec 32) : Inv o → size_checked o = some (o, n) → n.toNat = (view_ticket o).length := by
-  intro h e; simp [size_checked] at e; subst e; rw [length_view o h.1]
+theorem size (o : Line) (n : BitVec 32) : Inv o → Line.size o = some (o, n) → n.toNat = (view_ticket o).length := by
+  intro h e; simp [Line.size] at e; subst e; rw [length_view o h.1]
 
 theorem at_ (o : Line) (i : BitVec 32) (hi : i.toNat < (view_ticket o).length) : Inv o →
-    at_checked o i = some (o, (view_ticket o)[i.toNat]) := by
+    Line.«at» o i = some (o, (view_ticket o)[i.toNat]) := by
   intro h
   have hc := h.1
   have hl := length_view o hc
   have h64 : i.toNat < 64 := by bv_omega
-  simp [at_checked, show ¬ i ≥ o.count by bv_omega, Prooc.get_of_lt _ h64, getElem_view]
+  simp [Line.«at», show ¬ i ≥ o.count by bv_omega, Prooc.get_of_lt _ h64, getElem_view]
 
 /-- Below the last of an ordered line, everything in it is below the last. -/
 theorem lt_of_last (l : List (BitVec 32)) (hp : l.Pairwise (· < ·)) (hl : 0 < l.length) (t : BitVec 32)
@@ -60,14 +60,14 @@ theorem view_add (tk : Vector (BitVec 32) 64) (c t : BitVec 32) (h : c.toNat < 6
 
 /-- Adding: refused, and nothing changes; or accepted, and the ticket is put at the end. Either way
 the line stays in order. -/
-theorem add (o : Line) (t : BitVec 32) (o' : Line) (r : BitVec 8) : Inv o → add_checked o t = some (o', r) →
+theorem add (o : Line) (t : BitVec 32) (o' : Line) (r : BitVec 8) : Inv o → Line.add o t = some (o', r) →
     Inv o' ∧ ((r = 1#8 ∧ view_ticket o' = view_ticket o ++ [t]) ∨ (r = 0#8 ∧ o' = o)) := by
   intro hv h
   obtain ⟨tk, c⟩ := o
   have hc : c ≤ 64#32 := hv.1
   have hv' := (inv_iff _).1 hv
   have hl := length_view ⟨tk, c⟩ hc
-  simp only [add_checked] at h
+  simp only [Line.add] at h
   by_cases full : c ≥ 64#32
   · simp [full] at h; obtain ⟨rfl, rfl⟩ := h; exact ⟨hv, Or.inr ⟨rfl, rfl⟩⟩
   have h64 : c.toNat < 64 := by bv_omega
@@ -101,7 +101,7 @@ theorem add (o : Line) (t : BitVec 32) (o' : Line) (r : BitVec 8) : Inv o → ad
 down one place, and those before `i` are left as they were. -/
 theorem shift (fuel left : Nat) (first : BitVec 32) : ∀ (me : Line) (i : BitVec 32), me.count ≤ 64#32 →
     1 ≤ i.toNat → i.toNat ≤ me.count.toNat → me.count.toNat - i.toNat < left →
-    ∃ me', serve_checked.loop1 fuel left me first i = some (.done (me', me.count)) ∧ me'.count = me.count ∧
+    ∃ me', Line.serve.loop1 fuel left me first i = some (.done (me', me.count)) ∧ me'.count = me.count ∧
       ∀ k (h : k + 1 < 64), k + 1 < me.count.toNat →
         me'.ticket[k] = if k + 1 < i.toNat then me.ticket[k] else me.ticket[k + 1] := by
   induction left with
@@ -111,7 +111,7 @@ theorem shift (fuel left : Nat) (first : BitVec 32) : ∀ (me : Line) (i : BitVe
     by_cases e : i = me.count
     · subst e
       refine ⟨me, ?_, rfl, fun k h hk => by simp [hk]⟩
-      simp [serve_checked.loop1, serve_checked.round1]
+      simp [Line.serve.loop1, Line.serve.round1]
     · have hlt : i.toNat < me.count.toNat := by bv_omega
       have h64 : i.toNat < 64 := by bv_omega
       have hm : (i - 1#32).toNat < 64 := by bv_omega
@@ -121,10 +121,10 @@ theorem shift (fuel left : Nat) (first : BitVec 32) : ∀ (me : Line) (i : BitVe
         (by rw [e1]; bv_omega) (by rw [e1]; bv_omega)
       rw [e1] at hloop hcnt hel
       refine ⟨me', ?_, hcnt, ?_⟩
-      · have hr : serve_checked.round1 fuel me first i = some (.next (me1, i + 1#32)) := by
-          simp only [serve_checked.round1, Prooc.get_of_lt _ h64, Prooc.set_of_lt _ _ hm]
+      · have hr : Line.serve.round1 fuel me first i = some (.next (me1, i + 1#32)) := by
+          simp only [Line.serve.round1, Prooc.get_of_lt _ h64, Prooc.set_of_lt _ _ hm]
           simp [show i < me.count by bv_omega, me1]
-        simp only [serve_checked.loop1, hr, Option.bind_eq_bind, Option.bind_some]; exact hloop
+        simp only [Line.serve.loop1, hr, Option.bind_eq_bind, Option.bind_some]; exact hloop
       · intro k h hk
         rw [hel k h hk]
         have hi1 : (i + 1#32).toNat = i.toNat + 1 := by bv_omega
@@ -138,7 +138,7 @@ theorem shift (fuel left : Nat) (first : BitVec 32) : ∀ (me : Line) (i : BitVe
 
 /-- Serving: the first in line is given, and the rest are the line. -/
 theorem serve (o : Line) (x : BitVec 32) (rest : List (BitVec 32)) : Inv o → view_ticket o = x :: rest →
-    ∃ fuel o', serve_checked fuel o = some (o', x) ∧ Inv o' ∧ view_ticket o' = rest := by
+    ∃ fuel o', Line.serve fuel o = some (o', x) ∧ Inv o' ∧ view_ticket o' = rest := by
   intro hv hx
   have hc : o.count ≤ 64#32 := hv.1
   have hv' := (inv_iff o).1 hv
@@ -150,7 +150,7 @@ theorem serve (o : Line) (x : BitVec 32) (rest : List (BitVec 32)) : Inv o → v
     have := getElem_view o 0 (by omega); simp only [hx] at this; simpa using this.symm
   rw [hx0] at hloop
   refine ⟨64, { me' with count := o.count - 1#32 }, ?_, ?_⟩
-  · simp only [serve_checked, Prooc.get_of_lt _ (show 0 < 64 by omega), hx0]
+  · simp only [Line.serve, Prooc.get_of_lt _ (show 0 < 64 by omega), hx0]
     simp [show o.count ≠ 0#32 by bv_omega, hloop, hcnt]
   have hview : view_ticket { me' with count := o.count - 1#32 } = rest := by
     apply List.ext_getElem
@@ -177,31 +177,31 @@ theorem new_inv : ∀ (me : Line), Line.new = some me → Line.Inv me := by
   intro me h; simp [Line.new, Line.raw] at h; subst h
   exact ⟨by decide, fun i _ hc => by simp at hc⟩
 
-theorem size_checked_safe : ∀ (me : Line), Line.Inv me → (Line.size_checked me).isSome := by
-  intros; simp [Line.size_checked]
+theorem size_safe : ∀ (me : Line), Line.Inv me → (Line.size me).isSome := by
+  intros; simp [Line.size]
 
-theorem size_checked_same : ∀ (me : Line) (me' : Line) (r : BitVec 32), Line.size_checked me = some (me', r) → me' = me := by
-  intro me me' r h; simp [Line.size_checked] at h; exact h.1.symm
+theorem size_same : ∀ (me : Line) (me' : Line) (r : BitVec 32), Line.size me = some (me', r) → me' = me := by
+  intro me me' r h; simp [Line.size] at h; exact h.1.symm
 
-theorem at_checked_safe : ∀ (me : Line) (place : BitVec 32), Line.Inv me → (Line.at_checked me place).isSome := by
+theorem at_safe : ∀ (me : Line) (place : BitVec 32), Line.Inv me → (Line.«at» me place).isSome := by
   intro me place h
   have hc : me.count ≤ 64#32 := h.1
-  simp only [Line.at_checked]
+  simp only [Line.«at»]
   split
   · rfl
   · simp [Prooc.get_of_lt _ (show place.toNat < 64 by bv_omega)]
 
-theorem at_checked_same : ∀ (me : Line) (place : BitVec 32) (me' : Line) (r : BitVec 32), Line.at_checked me place = some (me', r) → me' = me := by
+theorem at_same : ∀ (me : Line) (place : BitVec 32) (me' : Line) (r : BitVec 32), Line.«at» me place = some (me', r) → me' = me := by
   intro me place me' r h
-  simp only [Line.at_checked] at h
+  simp only [Line.«at»] at h
   split at h
   · simp at h; exact h.1.symm
   · cases hg : Prooc.get me.ticket place.toNat <;> simp [hg] at h; exact h.1.symm
 
-theorem add_checked_safe : ∀ (me : Line) (t : BitVec 32), Line.Inv me → (Line.add_checked me t).isSome := by
+theorem add_safe : ∀ (me : Line) (t : BitVec 32), Line.Inv me → (Line.add me t).isSome := by
   intro me t h
   have hc : me.count ≤ 64#32 := h.1
-  simp only [Line.add_checked]
+  simp only [Line.add]
   by_cases full : me.count ≥ 64#32
   · simp [full]
   · have h64 : me.count.toNat < 64 := by bv_omega
@@ -212,24 +212,24 @@ theorem add_checked_safe : ∀ (me : Line) (t : BitVec 32), Line.Inv me → (Lin
       split <;> simp
     · simp [full, z, Prooc.set_of_lt _ _ h64]
 
-theorem add_checked_inv : ∀ (me : Line) (t : BitVec 32) (me' : Line) (r : BitVec 8), Line.Inv me → Line.add_checked me t = some (me', r) → Line.Inv me' :=
+theorem add_inv : ∀ (me : Line) (t : BitVec 32) (me' : Line) (r : BitVec 8), Line.Inv me → Line.add me t = some (me', r) → Line.Inv me' :=
   fun me t me' r hv h => (Laws.add me t me' r hv h).1
 
-theorem serve_checked_ends : ∀ (me : Line), Line.Inv me → ∃ (fuel : Nat) (me' : Line) (r : BitVec 32), Line.serve_checked fuel me = some (me', r) ∧ Line.Inv me' := by
+theorem serve_ends : ∀ (me : Line), Line.Inv me → ∃ (fuel : Nat) (me' : Line) (r : BitVec 32), Line.serve fuel me = some (me', r) ∧ Line.Inv me' := by
   intro me hv
   cases hx : view_ticket me with
   | nil =>
     have hl := length_view me hv.1
     rw [hx] at hl
     refine ⟨0, me, 0#32, ?_, hv⟩
-    simp [Line.serve_checked, show me.count = 0#32 by simp at hl; bv_omega]
+    simp [Line.serve, show me.count = 0#32 by simp at hl; bv_omega]
   | cons x rest =>
     obtain ⟨fuel, o', hs, hi, -⟩ := Laws.serve me x rest hv hx
     exact ⟨fuel, o', x, hs, hi⟩
 
 /-- Everything owed. -/
 theorem owed : Line.Owed :=
-  { new_safe, new_inv, size_checked_safe, size_checked_same, at_checked_safe, at_checked_same, add_checked_safe, add_checked_inv, serve_checked_ends }
+  { new_safe, new_inv, size_safe, size_same, at_safe, at_same, add_safe, add_inv, serve_ends }
 
 end Proof
 end Line

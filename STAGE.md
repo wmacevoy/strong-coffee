@@ -53,7 +53,7 @@ The script shows the seal working both ways:
 - Every proof checks sealed, Machine's among them.
 - `6-parts`' Machine proof, which reached inside its parts, is refused 21 times.
 - A user of Line proves from Line's laws that the ticket served is the least of the line
-  (`src/strong/LineUser.lean`). Its probe that unfolds `serve_checked` fails sealed, and succeeds
+  (`src/strong/LineUser.lean`). Its probe that unfolds `serve` fails sealed, and succeeds
   with `import all`.
 
 `attribute [irreducible]` is not enough: an explicit `simp [f]` still unfolds it.
@@ -118,5 +118,8 @@ What is **not** proved: that the edge prints the right words, and that it hands 
 price for a slot. Those are tested.
 
 `tools/prover` is a copy of the prover of the project `strong-domains` (formerly
-strong-domain-driven-design), from its branch `strong/batch-1201-claims`. That branch has the
-collections (its item 45 (f)) and is not yet on that project's main.
+strong-domain-driven-design), from its main at 774439a, which has the collections (its item 45
+(f)) and reads REQUIREMENTS_v5's rule. So since 2026-12-07 this stage has no `_checked`: each
+domain has one ABI, which every caller uses, and each entry says what it may throw. Here that is
+`noexcept` everywhere: a refused coin or a drink that cannot be made is an answer, not a throw. The
+older stages' branches still name the edge's methods `_checked`, REQUIREMENTS_v4's rule.

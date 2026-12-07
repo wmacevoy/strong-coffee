@@ -13,6 +13,9 @@ namespace Strong { struct caller { caller() {} }; }
 #endif
 namespace Strong { template <typename Iterator, typename Of = void> class subarray { Iterator first; uint64_t count; public: subarray( Iterator a, uint64_t n ) : first( a ), count( n ) {} uint64_t size() const { return count; } typename std::iterator_traits<Iterator>::value_type at( uint64_t i ) const { PROOC_INSIDE( i < count ); return *( first + i ); } }; }
 namespace Strong { template <uint64_t N, typename Of = void> class fixed { const unsigned char* first; public: explicit fixed( const unsigned char* a ) : first( a ) {} uint64_t size() const { return N; } unsigned char at( uint64_t i ) const { PROOC_INSIDE( i < N ); return first[i]; } }; }
+#ifndef THROWS
+#define THROWS( ... ) noexcept( false )
+#endif
 #ifndef STRONG_CHECK
 #define STRONG_CHECK( condition, from ) prooc_pre( condition )
 #endif
@@ -27,9 +30,9 @@ private:
   uint32_t value;
 
 public:
-  explicit Percent( uint32_t raw ) : value( raw % 101 ) {}
+  explicit Percent( uint32_t raw ) noexcept : value( raw % 101 ) {}
 
-  uint32_t number( void ) const { return value; }
+  uint32_t number( void ) const noexcept { return value; }
 
   bool invariant() const { return value <= MOST; }
 };
@@ -44,15 +47,15 @@ private:
   uint32_t last;
 
 public:
-  Dial() : seen(), last( 0 ) {}
+  Dial() noexcept : seen(), last( 0 ) {}
 
-  void mark( Percent p )
+  void mark( Percent p ) noexcept
   {
     seen[p.number()] += 1;
     last = p.number();
   }
 
-  uint32_t times( Percent p ) const { return seen[p.number()]; }
+  uint32_t times( Percent p ) const noexcept { return seen[p.number()]; }
 
   bool invariant() const { return last <= 100; }
 };

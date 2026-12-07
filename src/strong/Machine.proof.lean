@@ -15,7 +15,7 @@ refuses any proof that reaches inside. -/
 namespace Machine
 namespace Proof
 
-theorem inv_iff (me : Machine) (b : BitVec 32) (hb : Credit.getBalance_checked me.credit = some (me.credit, b)) :
+theorem inv_iff (me : Machine) (b : BitVec 32) (hb : Credit.getBalance me.credit = some (me.credit, b)) :
     Inv me ↔ Credit.Inv me.credit ∧ PodRack.Inv me.rack ∧ WaterTank.Inv me.tank ∧ me.change ≤ 1000#32 - b := by
   simp [Inv, hb]
 
@@ -35,18 +35,18 @@ theorem new_inv : ∀ (me : Machine), Machine.new = some me → Inv me := by
   rw [inv_iff _ 0#32 hcb]
   exact ⟨hci, hri, hti, by simp⟩
 
-theorem insert_checked_safe : ∀ (me : Machine) (cents : BitVec 32), Inv me → (Machine.insert_checked me cents).isSome := by
+theorem insert_safe : ∀ (me : Machine) (cents : BitVec 32), Inv me → (Machine.insert me cents).isSome := by
   intro me cents hi
   obtain ⟨b, hb⟩ := Credit.Laws.balance me.credit
   rw [inv_iff me b hb] at hi
   obtain ⟨c', x, hx, -, hb'⟩ := Credit.Laws.insert me.credit cents b hi.1 hb
-  simp only [Machine.insert_checked, hb]
+  simp only [Machine.insert, hb]
   by_cases a : cents > 1000#32 - b - me.change
   · simp [a]
   · simp [a, hx, hb']
 
-theorem insert_checked_inv : ∀ (me : Machine) (cents : BitVec 32) (me' : Machine) (r : BitVec 8),
-    Inv me → Machine.insert_checked me cents = some (me', r) → Inv me' := by
+theorem insert_inv : ∀ (me : Machine) (cents : BitVec 32) (me' : Machine) (r : BitVec 8),
+    Inv me → Machine.insert me cents = some (me', r) → Inv me' := by
   intro me cents me' r hi h
   obtain ⟨b, hb⟩ := Credit.Laws.balance me.credit
   have hi0 := hi
@@ -54,7 +54,7 @@ theorem insert_checked_inv : ∀ (me : Machine) (cents : BitVec 32) (me' : Machi
   obtain ⟨hc, hr, ht, ho⟩ := hi
   have hle := Credit.Laws.balance_le me.credit b hc hb
   obtain ⟨c', x, hx, hc', hb'⟩ := Credit.Laws.insert me.credit cents b hc hb
-  simp only [Machine.insert_checked, hb] at h
+  simp only [Machine.insert, hb] at h
   by_cases a : cents > 1000#32 - b - me.change
   · simp [a] at h; obtain ⟨rfl, -⟩ := h; exact hi0
   · simp [a, hx, hb'] at h
@@ -63,7 +63,7 @@ theorem insert_checked_inv : ∀ (me : Machine) (cents : BitVec 32) (me' : Machi
     refine ⟨hc', hr, ht, ?_⟩
     split <;> bv_omega
 
-theorem buy_checked_safe : ∀ (me : Machine) (slot : BitVec 32) (price : BitVec 32), Inv me → (Machine.buy_checked me slot price).isSome := by
+theorem buy_safe : ∀ (me : Machine) (slot : BitVec 32) (price : BitVec 32), Inv me → (Machine.buy me slot price).isSome := by
   intro me slot price hi
   obtain ⟨b, hb⟩ := Credit.Laws.balance me.credit
   rw [inv_iff me b hb] at hi
@@ -73,7 +73,7 @@ theorem buy_checked_safe : ∀ (me : Machine) (slot : BitVec 32) (price : BitVec
   obtain ⟨r', x, hx, -⟩ := PodRack.Laws.take me.rack slot hr
   obtain ⟨t', y, hy, -⟩ := WaterTank.Laws.draw me.tank 250#32 l ht hl
   obtain ⟨c', z, hz, -⟩ := Credit.Laws.pay me.credit price b hc hb
-  simp only [Machine.buy_checked, hb, hn, hl]
+  simp only [Machine.buy, hb, hn, hl]
   by_cases a : b < price
   · simp [a]
   by_cases d : n = 0#32
@@ -82,8 +82,8 @@ theorem buy_checked_safe : ∀ (me : Machine) (slot : BitVec 32) (price : BitVec
   · simp [a, d, e]
   simp [a, d, e, hx, hy, hz]
 
-theorem buy_checked_inv : ∀ (me : Machine) (slot : BitVec 32) (price : BitVec 32) (me' : Machine) (r : BitVec 32),
-    Inv me → Machine.buy_checked me slot price = some (me', r) → Inv me' := by
+theorem buy_inv : ∀ (me : Machine) (slot : BitVec 32) (price : BitVec 32) (me' : Machine) (r : BitVec 32),
+    Inv me → Machine.buy me slot price = some (me', r) → Inv me' := by
   intro me slot price me' r hi h
   obtain ⟨b, hb⟩ := Credit.Laws.balance me.credit
   have hi0 := hi
@@ -95,7 +95,7 @@ theorem buy_checked_inv : ∀ (me : Machine) (slot : BitVec 32) (price : BitVec 
   obtain ⟨r', x, hx, hr', -⟩ := PodRack.Laws.take me.rack slot hr
   obtain ⟨t', y, hy, ht', -⟩ := WaterTank.Laws.draw me.tank 250#32 l ht hl
   obtain ⟨c', z, hz, hc', hb'⟩ := Credit.Laws.pay me.credit price b hc hb
-  simp only [Machine.buy_checked, hb, hn, hl] at h
+  simp only [Machine.buy, hb, hn, hl] at h
   by_cases a : b < price
   · simp [a] at h; obtain ⟨rfl, -⟩ := h; exact hi0
   by_cases d : n = 0#32
@@ -108,51 +108,51 @@ theorem buy_checked_inv : ∀ (me : Machine) (slot : BitVec 32) (price : BitVec 
   rw [inv_iff _ 0#32 (by simpa [hp] using hb')]
   exact ⟨hc', hr', ht', by bv_omega⟩
 
-theorem takeChange_checked_safe : ∀ (me : Machine), Inv me → (Machine.takeChange_checked me).isSome := by
-  intro me _; simp [Machine.takeChange_checked]
+theorem takeChange_safe : ∀ (me : Machine), Inv me → (Machine.takeChange me).isSome := by
+  intro me _; simp [Machine.takeChange]
 
-theorem takeChange_checked_inv : ∀ (me : Machine) (me' : Machine) (r : BitVec 32),
-    Inv me → Machine.takeChange_checked me = some (me', r) → Inv me' := by
+theorem takeChange_inv : ∀ (me : Machine) (me' : Machine) (r : BitVec 32),
+    Inv me → Machine.takeChange me = some (me', r) → Inv me' := by
   intro me me' r hi h
   obtain ⟨b, hb⟩ := Credit.Laws.balance me.credit
-  simp [Machine.takeChange_checked] at h
+  simp [Machine.takeChange] at h
   obtain ⟨rfl, -⟩ := h
   rw [inv_iff me b hb] at hi
   exact (inv_iff ⟨me.credit, me.rack, me.tank, 0#32⟩ b hb).mpr ⟨hi.1, hi.2.1, hi.2.2.1, by bv_omega⟩
 
-theorem refund_checked_safe : ∀ (me : Machine), Inv me → (Machine.refund_checked me).isSome := by
+theorem refund_safe : ∀ (me : Machine), Inv me → (Machine.refund me).isSome := by
   intro me hi
   obtain ⟨b, hb⟩ := Credit.Laws.balance me.credit
   rw [inv_iff me b hb] at hi
   obtain ⟨c', x, hx, -⟩ := Credit.Laws.refund me.credit hi.1
-  simp [Machine.refund_checked, hb, hx]
+  simp [Machine.refund, hb, hx]
 
-theorem refund_checked_inv : ∀ (me : Machine) (me' : Machine) (r : BitVec 32),
-    Inv me → Machine.refund_checked me = some (me', r) → Inv me' := by
+theorem refund_inv : ∀ (me : Machine) (me' : Machine) (r : BitVec 32),
+    Inv me → Machine.refund me = some (me', r) → Inv me' := by
   intro me me' r hi h
   obtain ⟨b, hb⟩ := Credit.Laws.balance me.credit
   rw [inv_iff me b hb] at hi
   obtain ⟨c', x, hx, hc', hb'⟩ := Credit.Laws.refund me.credit hi.1
-  simp [Machine.refund_checked, hb, hx] at h
+  simp [Machine.refund, hb, hx] at h
   obtain ⟨rfl, -⟩ := h
   rw [inv_iff _ 0#32 hb']
   exact ⟨hc', hi.2.1, hi.2.2.1, by simp⟩
 
-theorem restock_checked_safe : ∀ (me : Machine) (slot : BitVec 32) (pods : BitVec 32), Inv me → (Machine.restock_checked me slot pods).isSome := by
+theorem restock_safe : ∀ (me : Machine) (slot : BitVec 32) (pods : BitVec 32), Inv me → (Machine.restock me slot pods).isSome := by
   intro me slot pods hi
   obtain ⟨b, hb⟩ := Credit.Laws.balance me.credit
   rw [inv_iff me b hb] at hi
   obtain ⟨n, hn⟩ := PodRack.Laws.pods me.rack slot
   obtain ⟨r', x, hx, -⟩ := PodRack.Laws.restock me.rack slot pods hi.2.1
   obtain ⟨m, hm⟩ := PodRack.Laws.pods r' slot
-  simp only [Machine.restock_checked]
+  simp only [Machine.restock]
   by_cases a : slot ≥ 4#32
   · simp [a]
   simp [a, hn, hx, hm]
   split <;> simp
 
-theorem restock_checked_inv : ∀ (me : Machine) (slot : BitVec 32) (pods : BitVec 32) (me' : Machine) (r : BitVec 8),
-    Inv me → Machine.restock_checked me slot pods = some (me', r) → Inv me' := by
+theorem restock_inv : ∀ (me : Machine) (slot : BitVec 32) (pods : BitVec 32) (me' : Machine) (r : BitVec 8),
+    Inv me → Machine.restock me slot pods = some (me', r) → Inv me' := by
   intro me slot pods me' r hi h
   obtain ⟨b, hb⟩ := Credit.Laws.balance me.credit
   have hi0 := hi
@@ -161,66 +161,66 @@ theorem restock_checked_inv : ∀ (me : Machine) (slot : BitVec 32) (pods : BitV
   obtain ⟨n, hn⟩ := PodRack.Laws.pods me.rack slot
   obtain ⟨r', x, hx, hr'⟩ := PodRack.Laws.restock me.rack slot pods hr
   obtain ⟨m, hm⟩ := PodRack.Laws.pods r' slot
-  simp only [Machine.restock_checked] at h
+  simp only [Machine.restock] at h
   by_cases a : slot ≥ 4#32
   · simp [a] at h; obtain ⟨rfl, -⟩ := h; exact hi0
   simp [a, hn, hx, hm] at h
   rw [inv_iff me b hb] at hi0
   split at h <;> (simp at h; obtain ⟨rfl, -⟩ := h; exact (inv_iff ⟨me.credit, r', me.tank, me.change⟩ b hb).mpr ⟨hc, hr', ht, ho⟩)
 
-theorem fill_checked_safe : ∀ (me : Machine) (ml : BitVec 32), Inv me → (Machine.fill_checked me ml).isSome := by
+theorem fill_safe : ∀ (me : Machine) (ml : BitVec 32), Inv me → (Machine.fill me ml).isSome := by
   intro me ml hi
   obtain ⟨b, hb⟩ := Credit.Laws.balance me.credit
   rw [inv_iff me b hb] at hi
   obtain ⟨t', ht, -⟩ := WaterTank.Laws.fill me.tank ml hi.2.2.1
-  simp [Machine.fill_checked, ht]
+  simp [Machine.fill, ht]
 
-theorem fill_checked_inv : ∀ (me : Machine) (ml : BitVec 32) (me' : Machine) (r : Unit),
-    Inv me → Machine.fill_checked me ml = some (me', r) → Inv me' := by
+theorem fill_inv : ∀ (me : Machine) (ml : BitVec 32) (me' : Machine) (r : Unit),
+    Inv me → Machine.fill me ml = some (me', r) → Inv me' := by
   intro me ml me' r hi h
   obtain ⟨b, hb⟩ := Credit.Laws.balance me.credit
   rw [inv_iff me b hb] at hi
   obtain ⟨t', ht, ht'⟩ := WaterTank.Laws.fill me.tank ml hi.2.2.1
-  simp [Machine.fill_checked, ht] at h
+  simp [Machine.fill, ht] at h
   obtain ⟨rfl, -⟩ := h
   exact (inv_iff ⟨me.credit, me.rack, t', me.change⟩ b hb).mpr ⟨hi.1, hi.2.1, ht', hi.2.2.2⟩
 
-theorem getBalance_checked_safe : ∀ (me : Machine), Inv me → (Machine.getBalance_checked me).isSome := by
+theorem getBalance_safe : ∀ (me : Machine), Inv me → (Machine.getBalance me).isSome := by
   intro me _
   obtain ⟨b, hb⟩ := Credit.Laws.balance me.credit
-  simp [Machine.getBalance_checked, hb]
+  simp [Machine.getBalance, hb]
 
-theorem getBalance_checked_same : ∀ (me : Machine) (me' : Machine) (r : BitVec 32), Machine.getBalance_checked me = some (me', r) → me' = me := by
+theorem getBalance_same : ∀ (me : Machine) (me' : Machine) (r : BitVec 32), Machine.getBalance me = some (me', r) → me' = me := by
   intro me me' r h
   obtain ⟨b, hb⟩ := Credit.Laws.balance me.credit
-  simp [Machine.getBalance_checked, hb] at h; exact h.1.symm
+  simp [Machine.getBalance, hb] at h; exact h.1.symm
 
-theorem podsIn_checked_safe : ∀ (me : Machine) (slot : BitVec 32), Inv me → (Machine.podsIn_checked me slot).isSome := by
+theorem podsIn_safe : ∀ (me : Machine) (slot : BitVec 32), Inv me → (Machine.podsIn me slot).isSome := by
   intro me slot _
   obtain ⟨n, hn⟩ := PodRack.Laws.pods me.rack slot
-  simp [Machine.podsIn_checked, hn]
+  simp [Machine.podsIn, hn]
 
-theorem podsIn_checked_same : ∀ (me : Machine) (slot : BitVec 32) (me' : Machine) (r : BitVec 32), Machine.podsIn_checked me slot = some (me', r) → me' = me := by
+theorem podsIn_same : ∀ (me : Machine) (slot : BitVec 32) (me' : Machine) (r : BitVec 32), Machine.podsIn me slot = some (me', r) → me' = me := by
   intro me slot me' r h
   obtain ⟨n, hn⟩ := PodRack.Laws.pods me.rack slot
-  simp [Machine.podsIn_checked, hn] at h; exact h.1.symm
+  simp [Machine.podsIn, hn] at h; exact h.1.symm
 
-theorem getLevel_checked_safe : ∀ (me : Machine), Inv me → (Machine.getLevel_checked me).isSome := by
+theorem getLevel_safe : ∀ (me : Machine), Inv me → (Machine.getLevel me).isSome := by
   intro me _
   obtain ⟨l, hl⟩ := WaterTank.Laws.level me.tank
-  simp [Machine.getLevel_checked, hl]
+  simp [Machine.getLevel, hl]
 
-theorem getLevel_checked_same : ∀ (me : Machine) (me' : Machine) (r : BitVec 32), Machine.getLevel_checked me = some (me', r) → me' = me := by
+theorem getLevel_same : ∀ (me : Machine) (me' : Machine) (r : BitVec 32), Machine.getLevel me = some (me', r) → me' = me := by
   intro me me' r h
   obtain ⟨l, hl⟩ := WaterTank.Laws.level me.tank
-  simp [Machine.getLevel_checked, hl] at h; exact h.1.symm
+  simp [Machine.getLevel, hl] at h; exact h.1.symm
 
 theorem owed : Machine.Owed :=
-  { new_safe, new_inv, insert_checked_safe, insert_checked_inv, buy_checked_safe, buy_checked_inv,
-    takeChange_checked_safe, takeChange_checked_inv, refund_checked_safe, refund_checked_inv,
-    restock_checked_safe, restock_checked_inv, fill_checked_safe, fill_checked_inv,
-    getBalance_checked_safe, getBalance_checked_same, podsIn_checked_safe, podsIn_checked_same,
-    getLevel_checked_safe, getLevel_checked_same }
+  { new_safe, new_inv, insert_safe, insert_inv, buy_safe, buy_inv,
+    takeChange_safe, takeChange_inv, refund_safe, refund_inv,
+    restock_safe, restock_inv, fill_safe, fill_inv,
+    getBalance_safe, getBalance_same, podsIn_safe, podsIn_same,
+    getLevel_safe, getLevel_same }
 
 end Proof
 end Machine

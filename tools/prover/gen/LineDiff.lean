@@ -7,29 +7,29 @@ partial def run (me : Line) (stdin : IO.FS.Stream) : IO Unit := do
   if line.isEmpty then return
   match (line.splitOn "\n").head!.splitOn " " with
   | ["0"] =>
-    match Line.size_checked me with
+    match Line.size me with
     | some (me, r) =>
-      IO.println s!"size_checked {r.toNat} inv={if Line.Inv me then 1 else 0}"
+      IO.println s!"size {r.toNat} inv={if Line.Inv me then 1 else 0}"
       run me stdin
-    | none => IO.println "size_checked MEMORY ERROR"
+    | none => IO.println "size MEMORY ERROR"
   | ["1", a0] =>
-    match Line.at_checked me (BitVec.ofNat 32 a0.toNat!) with
+    match Line.«at» me (BitVec.ofNat 32 a0.toNat!) with
     | some (me, r) =>
-      IO.println s!"at_checked {r.toNat} inv={if Line.Inv me then 1 else 0}"
+      IO.println s!"at {r.toNat} inv={if Line.Inv me then 1 else 0}"
       run me stdin
-    | none => IO.println "at_checked MEMORY ERROR"
+    | none => IO.println "at MEMORY ERROR"
   | ["2", a0] =>
-    match Line.add_checked me (BitVec.ofNat 32 a0.toNat!) with
+    match Line.add me (BitVec.ofNat 32 a0.toNat!) with
     | some (me, r) =>
-      IO.println s!"add_checked {r.toNat} inv={if Line.Inv me then 1 else 0}"
+      IO.println s!"add {r.toNat} inv={if Line.Inv me then 1 else 0}"
       run me stdin
-    | none => IO.println "add_checked MEMORY ERROR"
+    | none => IO.println "add MEMORY ERROR"
   | ["3"] =>
-    match Line.serve_checked 4294967296 me with
+    match Line.serve 4294967296 me with
     | some (me, r) =>
-      IO.println s!"serve_checked {r.toNat} inv={if Line.Inv me then 1 else 0}"
+      IO.println s!"serve {r.toNat} inv={if Line.Inv me then 1 else 0}"
       run me stdin
-    | none => IO.println "serve_checked MEMORY ERROR"
+    | none => IO.println "serve MEMORY ERROR"
   | _ => IO.println "a line the script should not have"
 
 def main : IO Unit := do

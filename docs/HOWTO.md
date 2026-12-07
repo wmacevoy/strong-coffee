@@ -29,8 +29,9 @@ If you have Lean and a Python with libclang elsewhere, set `LEAN` (the path to `
 `tools/proofs.sh` is a compile in three steps, and each can refuse the program:
 
 1. **compile**: each header under `src/strong/` alone, every warning an error;
-2. **lint**: the prover's reader refuses C++ it cannot give an exact meaning to; code that is not
-   proved reaches a domain only by a name ending `_checked`; at each call, what it may write has no
+2. **lint**: the prover's reader refuses C++ it cannot give an exact meaning to; every entry of a
+   domain's ABI says what it may throw (`noexcept`, or `THROWS( E )`), and code that is not proved
+   reaches nothing that expects (a `pre`); at each call, what it may write has no
    second name;
 3. **prove**: for each domain, what is owed is worked out from the C++ and nothing else (no method
    commits a memory error, each ends, each keeps the invariant), and the Lean proof beside the
@@ -69,12 +70,12 @@ Here a domain is a class under `src/strong/`, in namespace `Strong`:
 class WaterTank
 {
 public:
-  WaterTank() { level = 2000; }
+  WaterTank() noexcept { level = 2000; }
 
-  uint32_t getLevel_checked() const { return level; }
+  uint32_t getLevel() const noexcept { return level; }
 
   /* Water drawn for a cup, if there is that much. */
-  bool draw_checked( uint32_t ml )
+  bool draw( uint32_t ml ) noexcept
   {
     if ( level < ml ) return false;
     level = level - ml;
@@ -93,12 +94,14 @@ private:
   cannot write it, there is nothing to prove yet.
 - **Whole numbers of a fixed width, unsigned** where a value can overflow: unsigned arithmetic
   wraps, which has a meaning; signed overflow has none.
-- **Every method the edge calls ends in `_checked`**, so the boundary can be found by `grep`.
+- **One ABI for every caller**, each entry saying what it may throw (`noexcept` here: a coin that
+  is refused, or a drink that cannot be made, is an answer, not a throw). The edge and the proved
+  code call the same methods. The older stages' branches still end them in `_checked`, REQUIREMENTS_v4's rule.
 - **No pointer, reference or iterator into the state** is given out or kept.
 - **A part** is a field whose type is another domain (`Machine` has `Credit credit;`). It is made in
   the constructor's list and changed only by its own methods. Those that change it are statements,
-  so ask first by its const methods: `Machine::buy_checked` tests `rack.podsIn_checked( slot ) ==
-  0` before it calls `rack.take_checked( slot )`.
+  so ask first by its const methods: `Machine::buy` tests `rack.podsIn( slot ) ==
+  0` before it calls `rack.take( slot )`.
 
 Then tell the prover about it:
 
@@ -124,9 +127,9 @@ It has worked out what must be proved, and written it into `build/proofs/gen/`:
   saying what it means:
 
 ```lean
-  /-- `draw_checked` leaves the invariant true. -/
-  draw_checked_inv : ∀ (me : WaterTank) (ml : BitVec 32) (me' : WaterTank) (r : BitVec 8),
-    WaterTank.Inv me → WaterTank.draw_checked me ml = some (me', r) → WaterTank.Inv me'
+  /-- `draw` leaves the invariant true. -/
+  draw_inv : ∀ (me : WaterTank) (ml : BitVec 32) (me' : WaterTank) (r : BitVec 8),
+    WaterTank.Inv me → WaterTank.draw me ml = some (me', r) → WaterTank.Inv me'
 ```
 
 Read these; never edit them. Then write `src/strong/WaterTank.proof.lean`, a theorem per field and
@@ -138,10 +141,10 @@ import WaterTankOwed
 namespace WaterTank
 namespace Proof
 
-theorem draw_checked_inv : ∀ (me : WaterTank) (ml : BitVec 32) (me' : WaterTank) (r : BitVec 8),
-    Inv me → WaterTank.draw_checked me ml = some (me', r) → Inv me' := by
+theorem draw_inv : ∀ (me : WaterTank) (ml : BitVec 32) (me' : WaterTank) (r : BitVec 8),
+    Inv me → WaterTank.draw me ml = some (me', r) → Inv me' := by
   intro me ml me' r hinv h
-  simp only [WaterTank.draw_checked] at h   -- the method, as the model says it
+  simp only [WaterTank.draw] at h   -- the method, as the model says it
   split at h                                -- one case for each side of its `if`
   · simp at h; rw [← h.1]; exact hinv       -- nothing drawn: the state is as it was
   · simp at h; rw [← h.1]; simp only [Inv] at *; bv_omega   -- the arithmetic, on 32-bit numbers
@@ -149,8 +152,8 @@ theorem draw_checked_inv : ∀ (me : WaterTank) (ml : BitVec 32) (me' : WaterTan
 -- ... a theorem for each other field ...
 
 theorem owed : WaterTank.Owed :=
-  { new_safe, new_inv, getLevel_checked_safe, getLevel_checked_same, fill_checked_safe, fill_checked_inv,
-    draw_checked_safe, draw_checked_inv }
+  { new_safe, new_inv, getLevel_safe, getLevel_same, fill_safe, fill_inv,
+    draw_safe, draw_inv }
 
 end Proof
 end WaterTank
@@ -176,7 +179,7 @@ proofs/WaterTankProof.lean:29:47: error: omega could not prove the goal:
 proofs: FAIL: WaterTank: a proof does not hold (proofs/WaterTankProof.lean)
 ```
 
-Line 29 is `fill_checked_inv`: the proof that filling keeps the tank at 2000 ml or less. Then put
+Line 29 is `fill_inv`: the proof that filling keeps the tank at 2000 ml or less. Then put
 the code back.
 
 ## Writing claims: what the domain does
@@ -194,8 +197,8 @@ CLAIM( a_full_tank_stays_full )
 {
   for ( uint32_t ml : all<uint32_t>() ) {
     Strong::WaterTank tank;
-    tank.fill_checked( ml );
-    HOLDS( tank.getLevel_checked() == 2000 );
+    tank.fill( ml );
+    HOLDS( tank.getLevel() == 2000 );
   }
 }
 ```
@@ -203,12 +206,12 @@ CLAIM( a_full_tank_stays_full )
 The prover first runs it with small bounds, as a test. A false claim usually stops there:
 
 ```
-false when run at small bounds: HOLDS( tank.getLevel_checked() == 1999 ), line 17
+false when run at small bounds: HOLDS( tank.getLevel() == 1999 ), line 17
 ```
 
 Then it writes what must be proved for every round to `build/proofs/gen/WaterTankClaimsOwed.lean`,
 and you prove it in `src/strong/WaterTank.claims-proof.lean`, the same way. The C++ of a claims file
-is plain on purpose. A local made from a method's answer (`uint32_t paid = m.getBalance_checked();`)
+is plain on purpose. A local made from a method's answer (`uint32_t paid = m.getBalance();`)
 is refused, so to compare before and after, make two objects and give them the same inputs
 (`Machine.claims.cpp`).
 
@@ -225,9 +228,9 @@ is proved there from the domain's own model:
 ```lean
 namespace Laws
 /-- Drawing what is there leaves the level less what was drawn. -/
-theorem draw (t : WaterTank) (ml l : BitVec 32) : Inv t → WaterTank.getLevel_checked t = some (t, l) →
-    ∃ t' x, WaterTank.draw_checked t ml = some (t', x) ∧ Inv t' ∧
-      (ml ≤ l → WaterTank.getLevel_checked t' = some (t', l - ml)) := by
+theorem draw (t : WaterTank) (ml l : BitVec 32) : Inv t → WaterTank.getLevel t = some (t, l) →
+    ∃ t' x, WaterTank.draw t ml = some (t', x) ∧ Inv t' ∧
+      (ml ≤ l → WaterTank.getLevel t' = some (t', l - ml)) := by
   ...
 end Laws
 ```

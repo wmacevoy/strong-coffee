@@ -199,8 +199,8 @@ take a pod, draw a cup, take the price. Forget one line: every domain still prov
 ```cpp
 class Machine {
   ...
-  uint32_t buy_checked( uint32_t slot, uint32_t price );  // the sale, whole
-  bool invariant() const { return change <= OWED - credit.getBalance_checked(); }
+  uint32_t buy( uint32_t slot, uint32_t price ) noexcept;  // the sale, whole
+  bool invariant() const { return change <= OWED - credit.getBalance(); }
 private:
   Credit credit;  PodRack rack;  WaterTank tank;          // parts
   uint32_t change;
@@ -224,9 +224,9 @@ balance, and Machine's proof breaks, though nothing it relies on changed.
   - **laws**: between methods, for every value that keeps the invariant
 
 ```lean
-theorem draw : Inv t → getLevel_checked t = some (t, l) →
-  ∃ t' x, draw_checked t ml = some (t', x) ∧ Inv t' ∧
-    (ml ≤ l → getLevel_checked t' = some (t', l - ml))
+theorem draw : Inv t → getLevel t = some (t, l) →
+  ∃ t' x, draw t ml = some (t', x) ∧ Inv t' ∧
+    (ml ≤ l → getLevel t' = some (t', l - ml))
 ```
 
 Machine is proved from 14 such laws. **Strong** = the claims proved; unproved, they are K4s.
@@ -285,7 +285,7 @@ Not proved: that the edge prints the right words, and asks the right price. That
 
 | Held by | Holds |
 |---|---|
-| design | what is true by form: `private`, `_checked` |
+| design | what is true by form: `private`, `noexcept` |
 | proof | what one domain does, for every input |
 | test | what nothing else reaches yet |
 
@@ -327,14 +327,14 @@ Each stage: run the next check, change only what it found, show it passes.
 2. Run the prover **first**: it writes what is owed, from the C++ alone
 
 ```lean
-draw_checked_inv : ∀ me ml me' r,
-  Inv me → draw_checked me ml = some (me', r) → Inv me'
+draw_inv : ∀ me ml me' r,
+  Inv me → draw me ml = some (me', r) → Inv me'
 ```
 
 3. Prove each, in `WaterTank.proof.lean`: unfold, split each `if`, `bv_omega`
 
 ```lean
-  simp only [WaterTank.draw_checked] at h
+  simp only [WaterTank.draw] at h
   split at h
   · simp at h; rw [← h.1]; exact hinv
   · simp at h; rw [← h.1]; simp only [Inv] at *; bv_omega
@@ -356,8 +356,8 @@ Claim what it does, as a test over every 32-bit number (`WaterTank.claims.cpp`):
 ```cpp
 for ( uint32_t ml : all<uint32_t>() ) {
   Strong::WaterTank tank;
-  tank.fill_checked( ml );
-  HOLDS( tank.getLevel_checked() == 2000 );
+  tank.fill( ml );
+  HOLDS( tank.getLevel() == 2000 );
 }
 ```
 

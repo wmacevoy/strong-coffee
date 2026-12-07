@@ -38,34 +38,34 @@ int main()
     uint32_t a = number( first ), b = number( second );
 
     if ( strcmp( word, "coin" ) == 0 ) {
-      if ( !machine.insert_checked( a ) ) printf( "coin returned\n" );
-      printf( "credit %u\n", machine.getBalance_checked() );
+      if ( !machine.insert( a ) ) printf( "coin returned\n" );
+      printf( "credit %u\n", machine.getBalance() );
     } else if ( strcmp( word, "buy" ) == 0 ) {
       if ( a >= 4 ) {
         printf( "no such slot\n" );
         continue;
       }
-      switch ( machine.buy_checked( a, prices[a] ) ) {
+      switch ( machine.buy( a, prices[a] ) ) {
         case 0:
           printf( "enjoy your %s\n", names[a] );
-          printf( "change %u\n", machine.takeChange_checked() );
+          printf( "change %u\n", machine.takeChange() );
           break;
         case 1: printf( "not enough credit\n" ); break;
         case 2: printf( "sold out\n" ); break;
         default: printf( "out of water\n" ); break;
       }
     } else if ( strcmp( word, "refund" ) == 0 ) {
-      printf( "change %u\n", machine.refund_checked() );
+      printf( "change %u\n", machine.refund() );
     } else if ( strcmp( word, "restock" ) == 0 ) {
       if ( a >= 4 ) printf( "no such slot\n" );
-      else if ( !machine.restock_checked( a, b ) ) printf( "slot %u has room for %u\n", a, 10 - machine.podsIn_checked( a ) );
-      else printf( "slot %u has %u\n", a, machine.podsIn_checked( a ) );
+      else if ( !machine.restock( a, b ) ) printf( "slot %u has room for %u\n", a, 10 - machine.podsIn( a ) );
+      else printf( "slot %u has %u\n", a, machine.podsIn( a ) );
     } else if ( strcmp( word, "fill" ) == 0 ) {
-      machine.fill_checked( a );
-      printf( "water %u\n", machine.getLevel_checked() );
+      machine.fill( a );
+      printf( "water %u\n", machine.getLevel() );
     } else if ( strcmp( word, "status" ) == 0 ) {
-      printf( "credit %u water %u pods %u %u %u %u\n", machine.getBalance_checked(), machine.getLevel_checked(), machine.podsIn_checked( 0 ),
-              machine.podsIn_checked( 1 ), machine.podsIn_checked( 2 ), machine.podsIn_checked( 3 ) );
+      printf( "credit %u water %u pods %u %u %u %u\n", machine.getBalance(), machine.getLevel(), machine.podsIn( 0 ),
+              machine.podsIn( 1 ), machine.podsIn( 2 ), machine.podsIn( 3 ) );
     } else {
       printf( "unknown command\n" );
     }

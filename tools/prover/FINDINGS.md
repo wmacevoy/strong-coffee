@@ -1,3 +1,137 @@
+## 2026-12-07 — item 45's (e) and (f) on main: collections, read by v5's rule
+
+**What happened.** The branch `strong/batch-1201-claims` (2026-12-02) holds item 45 (e), the
+ingress rule knowing a proved class by its bare name only where its namespace is seen, and (f),
+collections: an invariant that is a loop over neighbours, `Prooc.Sorted`, a view and its bridge,
+and `Line`. It was written by v4's rule and never merged; v5 came to main on 2026-12-04. strong-coffee
+proves its `Line` by it, so coffee cannot move to v5 (queue item 48, its batch) until main has it.
+
+**What changed.** The branch merged into main. Conflicts: the judge's list (`Line` added), the model
+(main's `checked` and the branch's views, both kept), the docs (both kept), and the suite. `Line`
+is read by v5's rule: its ABI says `noexcept`, its methods lose `_checked` (`size`, `at`, `add`,
+`serve`), and its proof names them so; proved, 9 statements. The README says what a collection is.
+
+**Not carried:** item 45 (e)'s four cases, and the branch's five older cases of a name's scope, were written of
+v4's rule (a call refused for a name that is not `_checked`); main set the scope cases aside on
+2026-12-04 for the same reason. Under v5, (e)'s rule is read where code that is not proved makes a
+value whose constructor expects, and under v4 everywhere; no v5 case holds it yet (queue item 45).
+
+## 2026-12-07 — a claim may call what may throw, and a whole may call its part's
+
+**What happened.** The hello tutorial, rewritten by v5's rule (queue item 48, the course's batch),
+has `MinMax::least() THROWS( NoDataException )`, and claims of it. Its claims could not be proved:
+`claims.py` wrote what a call gives as the number, where the model of a method that may throw gives
+a `Prooc.Outcome`, so Lean refused the statement as ill-typed (refused, never proved: it failed
+closed). The same for a function that calls one, such as `smaller`, whose model gives an outcome
+though it is proved never to throw. And a class could not call its part's method that may throw:
+whether a method may throw was asked of the classes it takes or makes, and a part's field, declared
+below the methods, had not been read yet, so the call was refused as one whose throw is not passed on.
+`prover/sample/stats/` has claims of the same shape, and is run, not proved, so it did not show this.
+
+**What changed.** A call in a claim of what may throw owes that it gives (`Prooc.Outcome.gave`), as
+a claim that is run fails where a call throws (`claims/Pile.claims.cpp`; claimed of a new pile, not
+proved). A call on a part is asked of the part's class, read from the call (`part_class`; a buffer of
+bytes is not a part). `Lowest` (`sample/thrown/lowest.h`) has a `Pile` and declares its throw. Four
+cases of the suite; the three that prove were each seen red on main's prover (the claim as ill-typed
+Lean; `Lowest` refused as above). The judge proves `Lowest` too.
+
+**Found on the way.** (1) The first lookup of a part read every field of a class's type, and the
+judge refused `Holder`, whose buffer is such a field: the judge found it, and a buffer is passed over.
+(2) The whole check found what the new cases alone did not: `Lowest`, first written in `pile.h`,
+was read by an ingress case as code that is not proved (it now has a file of its own, and that case
+proves it); and with claims of `Pile`, `pile.h` is compiled with every warning an error, so a case
+that left `smaller`'s parameters unused no longer compiled (it now gives the pile a number only when
+`a > b`, and is still not proved never to throw). Run alone, only the cases named run; the suite whole
+is what a change is held to.
+(3) Not yet: a claim that says what is thrown, and when (`try` in a claim, as the stats sample
+writes it). And, read in `claims.py` and not run: a value made in a claim by a constructor that
+takes numbers is written as `C.new` with them, where a class of several constructors has its model
+name each by its parameters (`new_first`); hello's claims make what they need by `add`.
+
+## 2026-12-05 — the ABI lint: what weak code may call says what it throws, and takes no raw pointer
+
+**What happened.** v5's ABI rule (SHAPE-4) was in the prover only in part: `THROWS` was read, and
+nothing asked that the ABI say it. Asked of every public method, constructor and function with no
+`pre`, outside `imp`, the rule found 167 places in the prover's own samples: 148 declarations that
+said neither `noexcept` nor `THROWS`, and 19 raw pointers taken or given. Every sample was written
+before v5.
+
+**What changed.** The reader refuses an ABI entry that does not say what it throws, or takes or
+gives a raw pointer (`abi_entry`); a class another uses is asked where it is proved itself, and
+nothing is asked under `STRONG_ABI=v4`. The samples say `noexcept` (116 by a script from what the
+reader reported, Meter's and `greater`'s by hand). For the pointers the owner chose, 2026-12-05:
+refuse, move the samples to a window, and mark those shaped as code read where it stands. `stands
+WHY` in `from/C` (or `declares/C`) marks one: each raw pointer in its ABI is said and not refused,
+and what is proved says it stands. `Envelope` and `Checksum` take a `subarray` now, the first
+samples whose ABI does; Checksum's proof by hand and Envelope's draft held unchanged.
+Six cases of the suite, each seen red on main's prover. What the lint finds is refused once the class is read whole, so that a refusal that says more of what is wrong comes first: refused at once, it hid 54 of the suite's cases behind it. Twelve older cases now say `noexcept` where they take a `pre` or a `THROWS` out, or where their class is meant to be read.
+
+**Found on the way.** (1) More of the samples are shaped as such code than the four first named
+(Mark, Keeper, Label, Opener): Inbox (a pointer whose number is bounded), Holder (a buffer of the
+program's own type made from one), Stamp (bytes of char copied, never read), Digits (a view from a
+place within one, which a window cannot make in proved code) and `frame_begins` (`const char*`
+read through an `unsigned char*`) are each the one sample of a way of reading that the prover keeps
+for code read where it stands; moved to a window, each would have been tested by nothing. They
+stand. (2) `Measure::imp::greater` is a function of `imp`: the rule is not asked of it.
+
+**Not yet:** gosh's own classes under v5 (its batch): its core read where it stands will want
+`stands`, and its `decrypt` (no `noexcept`, and a throw the core declares in no declaration) is a
+question for that batch, not this one.
+
+## 2026-12-04 — REQUIREMENTS_v5 in the prover: THROWS, no STRONG_CHECK, and bounded made two ways
+
+**What happened.** v5 (accepted 2026-12-04) has no `_checked`: weak and strong code call one ABI, a
+`pre` is only in `imp`, and what may throw says `THROWS( E )`. The prover read v4's rule. For
+`bounded`, whose constructor expects, the owner chose two ways to make one: "B. I would call the
+factory ::checked".
+
+**What changed.** `THROWS( E, ... )` (`trusted/throws.h`) is read from the declaration, and a
+`throws` line in `from/` is refused; `STRONG_CHECK` is refused; ingress lets weak code call the ABI by
+any name, lists each place, and refuses only what reaches a `pre`. `bounded_of::checked( raw )
+THROWS( out_of_bounds )` is read as one more constructor that tests and then makes one by the
+constructor: modelled, owed, proved, and compared with the C++ (8004 lines, 1382 of them thrown).
+`bounded_checked_of` and `Tank::fill_checked` are gone. `STRONG_ABI=v4` reads a program written by
+v4's rule; `tools/check.sh` proves gosh so, with v4's trusted files at the prover gosh names. The
+judge proves 43 classes; the suite passes; `check-at 9d6463d` passes, gosh proved by it.
+
+**Found on the way.** (1) gosh's check found what no sample did: a name a used class brings
+(`CryptoException`) written twice where the class names it too. Fixed, and a case of the suite now
+holds it (seen red). The owner, after: "use your judgement about when to check with gosh; building
+a feature on small tools until testing on a big version makes sense" (`tools/check-at.sh --lite`).
+(2) By v5's rule ingress refuses a call by the method's name on any object: it reads words, and
+refuses more, never less; the scope of a proved object's name is read under v4 only. (3) What the
+interface is was read by use: a public method with a `pre` that only proved code calls is `imp` by
+use, and ingress refuses weak code that reaches it.
+
+**Changed:** the prover, its trusted `bounded.h`, samples, suite, README, `docs/STRONG_DOMAINS.md`
+SHAPE-D, `tools/check.sh` and `check-at.sh`. Not yet: the ABI lint (allowed types; `noexcept` or
+`THROWS` on what weak code calls), item 48's other batches.
+
+## 2026-12-04 — calls a proved function makes: a local of a class, a call that may throw, a function of the set
+
+**What happened.** The owner's hello sample (`prover/sample/stats/`, then `hi/`) wanted to read as
+`MinMax minmax; minmax.add( a ); minmax.add( b ); return minmax.least();` inside a function of a
+domain that is not a class ("Stats is not a class; it is a domain. If this can't be done with the
+current prover then the current prover should change."). Three things stood in the way: a local
+value of a class changed by its own methods, a call of a method that may throw, and a function
+that calls another function of the set (`Measure::greater` calling `Measure::imp::greater`).
+
+**What changed.** Each is read now, with a sample, its cases seen red on the prover before it, and
+the README: `sample/local` (`Bounds`, `larger`: what each method expects of its caller is owed at
+the call), `sample/thrown` (`Pile`, `smaller`, `least_or_throw`: a caller throws what it calls
+throws, nothing caught, and is owed never to unless it declares it), `sample/calls` (`imp_greater`,
+`greater`, a function domain named with its namespaces). The judge proves 47; the suite passes;
+`check-at c9ba28e` passes, gosh proved by it.
+
+**Found on the way.** (1) The README's "not yet" for a call of a method that says `pre` from another
+class was stale: a part's method with a `pre`, called from its whole, already proved. (2) A domain
+that calls a function which uses `MinMax` must itself say `uses MinMax`: what is used is not taken
+through what is used. (3) A test that had stood for "a call of a method that may throw" became one
+for a call of a method that may end the process, the case still refused.
+
+**Changed:** the prover, its samples, suite and README. Not changed: the cache's key, which takes a
+used domain's code where its proof takes only its claims (queue item 49).
+
 ## 2026-11-25 — a part: a class that has-a proved classes, and the rule that spans them
 
 **What happened.** The owner, on another machine: "the two most important limitations is not
