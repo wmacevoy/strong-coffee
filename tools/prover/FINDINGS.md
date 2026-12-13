@@ -1,3 +1,112 @@
+## 2026-12-13 — the ABI is a borrow, agreed three weeks before it was held
+
+**What happened.** The borrow (`docs/STRONG_DOMAINS.md`, *Calls, handles and threads*) was agreed with
+the owner on 2026-11-22 and written as design, but never queued, so it read as held. Every adopter
+reshaped its domains to take values and give results by return or a getter, copying where a borrow
+would not (the owner, 2026-12-13: "a traditional domain based design with lots of extra memory
+duplications"). **Kind:** K3, "written in the design is held by the prover"; and K1 for each piece
+of the reading, which was known not to exist.
+
+**What changed.** The reader takes `const T&`, a `T&` of a number and a window that may be written
+at a domain's ABI, each lent for one call; each way of keeping or reaching one otherwise is refused,
+a case each in `test_prooc.py`. A written one is given back by the model beside the result and the
+comparison checks it: a generator that gave a lent number back as 0 proved and was caught there
+(red). Shown first on the toy, strong-coffee's `6-borrow`, by a count of the bytes copied across its
+ABI (36 to 12 for `vend`; a status line 4152 to 38 against a message design). On the way, a draft of
+`append_number` with nine `if`s in a row was stopped by the 4 GB cap (Lean); `decimal_digits` was made
+a function of its own, and the loop proved by hand. Not yet, and refused saying so: a `T&` of a value
+of a proved class, and a call from proved code of something lent for writing.
+
+## 2026-12-08 — a wipe after a cipher's call: two calls outside one method, and windows given back
+
+**What happened.** gosh's queue item 29 (the owner, 2026-12-07: "no copies of secret data is it's own
+benefit"; "Also through Transport"; "Wipe it") has a session receive a datagram in place, open it
+into a buffer of its own, hand readers a window of it, and zero it after. The class that does it
+calls OCB and then a wipe in one method, which the prover refused ("a second call of a function
+outside the program in a method ... (not yet)"), and gives back windows of its own buffers, which it
+did not model. **Kind:** K1: each was written down as not yet.
+
+**What changed.** Each call outside in a method is answered by a world of its own (`Prooc.nth`):
+call j reads from j·2^62 on, so no two read the same word and every pair of answers is reached;
+the comparison's stand-ins count their calls and answer alike. A method may give back a window made
+of the class's bytes, owed within them. The sample `Twice` (`sample/outside/twice.h`) calls a
+function twice and hands one a window; its cases: an invariant that holds only if the two calls
+answer alike fails its proof (seen red with every call answered by one world, where it "proved"),
+a window handed out or given back one byte long fails its safety proof, and a call in a loop is
+refused. A loop's calls are still not yet.
+
+Then a method named `seal` (the session's, sealing in place) was written bare into the model, and
+Lean, for which `seal` is a command, refused it: the prover's list of Lean's words to escape
+(`cxxtypes.LEAN_WORDS`) held the words of terms, not of commands. **Kind:** K3, "a name C++ allows
+is one Lean reads". The list now holds Lean's commands and do-notation's words too; a case compiles
+a definition named by each, escaped, and asserts `seal` is listed (seen red with it unlisted).
+
+## 2026-12-07 — an alignment is a claim no length shows: a window that says it by its type
+
+**What happened.** Right after OCB's strong ABI was built (gosh's seam 42), the owner, asked about
+dropping a copy: "that seems like a new constrained type -> aligned subarrays." Looking, OCB's own
+comment says every pointer handed it should be 16-byte aligned where SSE is used; its ABI took plain
+windows, so nothing carried that: a window of misaligned bytes would have compiled, linted and
+proved. **Kind:** K3: "a strong ABI says everything its inside needs"; it said the lengths only.
+
+**What changed.** `trusted/subarray.h`: `aligned<A, T, Of>`, a window said by its type to begin at a
+multiple of A; it reads as a subarray, its `sub()` is a plain one, and one of bytes that may be
+written becomes one of bytes that may not. The lint's rule an aligned window: one is made only in the
+files the program names (`ALIGNED_MAKERS`), each place said. The reader takes one handed outside as
+any window; the prelude declares it. `Courier` hands aligned windows of `alignas( 16 )` arrays, its
+cases as before; the lint's cases refuse one made outside the named file and say it inside, seen red
+with the rule off.
+
+## 2026-12-07 — a method outside, handed windows; and a window's pointer, fenced
+
+**What happened.** gosh's cipher was to get a strong ABI (gosh's queue item 28, the owner: "yes
+ciphers abi should be strong"): a class `Ocb` in front of OCB's C functions, whose `seal` and
+`open` take windows, one that may be written, and throw. The owner chose that the windows' bytes
+reach OCB by their pointer, not copied ("handle via pointer --- speed remember --- speed"). Two
+things were missing: the prover read a call of a function outside the program, handed pointers,
+but not a method of what a field holds, handed windows, that may throw; and nothing said where a
+window's pointer may be taken, since a window had none to give. **Kind:** K2, found by the design
+note before code (gosh's `docs/PROPOSAL_cipher-abi.md`).
+
+**What changed.** `trusted/subarray.h`: `data()` on `subarray` and `fixed`. The lint: the rule a
+pointer out, `data()` refused but in the files the program names (`WINDOW_POINTERS`), each place
+said; `RULES` may be `"a domain,a pointer out"`, for code held to nothing else. The reader: `outside
+NAME of FIELD` (a method of the object the field holds; the field is the method's state, not
+modelled), a window made at the call of the class's bytes for a parameter whose contract says
+`reads|writes PARAM size`, and `outside NAME throws` (the world says whether it throws; one that does
+not say `noexcept` and whose contract is silent is refused). The sample `Courier`, with cases: a
+window a byte longer than its array, read or written, fails its proof; a window of what is not the
+class's, a window whose size the contract does not name, a call of another field, and a throw the
+contract is silent on are refused; the lint's cases refuse `data()` outside the named file and say it
+inside. Each seen red, the rule turned off for its own.
+
+Seen on the way, and fixed: a place moved by a number after a cast (`(const unsigned char*)p.data() + 1`)
+was not read, since the cast was stripped only before `+ k` was taken off, so such a window was refused
+for the wrong reason rather than failing its proof. The cast is stripped after too; `Courier`'s case of
+a cast pointer moved a byte in now fails its proof, as gosh's red case of `Session`'s nonce window does.
+
+## 2026-12-07 — gosh's batch by v5: what the prover could not yet read
+
+**What happened.** Bringing gosh to REQUIREMENTS_v5 (queue item 48), the core's reader of bytes
+from anyone took windows where it took a pointer and a length, and the prover refused four things
+it had not met: a method whose parameter has the method's own name (`ack( uint32_t ack )`, once
+`_checked` went), whose loop block was then read as the parameter (`ack.block1`); a window copied
+into the class's own bytes with no pointer handed out; a window as a constructor's parameter, and
+handed whole to a part's constructor (`Nonce nonce( sealed );` in `Session::decrypt`); and a window
+handed to a method of the class's own, whole or in part. The last mattered most: gosh's
+`UserReading` handed each inner field the same pointer with a shorter length, and a window of all
+of it with the length beside would have changed the model under its hand proofs. **Kind:** K2:
+each reading was absent, found when a real program reached it.
+
+**What changed.** A block is called by its whole name (`C.m.blockN`). `trusted/subarray.h` has
+`copy( to, i, n )` and `sub( i, n )`, each with its `pre`, and the prelude the same; the reader
+takes `copy` as memcpy from the view, `sub` as a view handed on, a window parameter as a
+constructor's, and a window handed whole by name. The sample `Kept` has each, with cases: a copy
+one short and a `sub` a byte on fail their proofs; a copy into a number and a `sub` of a `sub` are
+refused. Gosh's readers' hand proofs held unchanged. Seen too, and left: a proved method cannot say
+`noexcept` before a `pre`, since the harness makes `pre` a throw (a compile error); so ingress's
+reading of `pre` after `const` alone misses nothing that is proved.
+
 ## 2026-12-07 — the check made faster: made once, and two lanes at once
 
 **What happened.** The whole check took 41.3 minutes on this machine (2 cores, 7 GB; `check-at

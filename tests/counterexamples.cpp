@@ -21,8 +21,17 @@ static void say( bool holds, const char* what )
 
 int main()
 {
-  say( Strong::vend( 200, 150, 0, 2000 ) != 0, "vend: a drink is not sold from an empty slot (paid, no pod, water)" );
-  say( Strong::vend( 200, 150, 5, 250 ) == 0, "vend: a drink is sold with exactly a cup of water left (250 ml)" );
+  {
+    Strong::Credit credit;
+    credit.insert( 100 );
+    credit.insert( 100 );
+    Strong::PodRack rack;
+    for ( int i = 0; i < 10; i++ ) rack.take( 0 );
+    Strong::WaterTank tank;
+    say( Strong::vend( credit, 150, rack, 0, tank ) != 0, "vend: a drink is not sold from an empty slot (paid, no pod, water)" );
+    tank.draw( 1750 );
+    say( Strong::vend( credit, 150, rack, 1, tank ) == 0, "vend: a drink is sold with exactly a cup of water left (250 ml)" );
+  }
   {
     Strong::Credit credit;
     credit.insert( 3 );

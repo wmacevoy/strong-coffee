@@ -94,6 +94,8 @@ class Owed:
     def number(self, e, state, gets):
         if isinstance(e, Lit):
             return "%d#%d" % (e.value, e.width)
+        if isinstance(e, Name) and e.what == "object":
+            return state[e.x]       # an object lent to a function of the set, read: as it is now
         if isinstance(e, Name):
             return lean(e.x)
         if isinstance(e, SeqSize):
@@ -104,7 +106,7 @@ class Owed:
             # rounds is enough (each its own, so that two such calls do not share one)
             fuel = self.fresh("fuel") + " " if self.fuel(e.klass, e.method) else ""
             me = state[e.obj]
-            args = "".join(" (%s)" % self.number(a, state, gets) for a in (e.args or []))
+            args = "".join(" (%s)" % self.argument(a, state, gets) for a in (e.args or []))
             gets.append("%s.%s %s%s%s = some (%s, %s)" % (e.klass, e.method, fuel, me, args, me, self.gave(e.klass, e.method, r)))
             return r
         if isinstance(e, CallFn):

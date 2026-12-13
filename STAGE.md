@@ -33,10 +33,11 @@ compile: FAIL: src/strong/vend.h
 FAIL: Credit: a proof does not hold (proofs/CreditProof.lean)
 FAIL: PodRack: a proof does not hold (proofs/PodRackProof.lean)
 FAIL: WaterTank: a HOLDS of claims/WaterTank.claims.cpp is not proved: run at small bounds, it is false, ...
-FAIL: vend: the prover stopped (build/proofs/vend.log)
+FAIL: vend: it uses Credit, which is not proved yet: name Credit before it
 ```
 
-(`vend` stops at the compiler again, inside the prover, for the same dead test.)
+(`vend` is lent a `Credit`, a `PodRack` and a `WaterTank`, so it is proved only after them: its
+proof rests on theirs. Its own dead test is the compiler's line above.)
 
 A proof that does not go through says where to look, not yet that the code is wrong: the proof
 might be. So each was looked at until one input broke the rule, and those inputs are
@@ -44,8 +45,8 @@ might be. So each was looked at until one input broke the rule, and those inputs
 
 | | The rule | The input that breaks it | Found by |
 | - | -------- | ------------------------ | -------- |
-| 1 | vend: no drink sold from an empty slot | paid, no pod, water: sold | the compiler: `pods < 0` of an unsigned number is always false, so the test is dead |
-| 2 | vend: sold with exactly a cup left | 250 ml: "out of water" | vend's claim, once 1 is fixed: `water > 250` should be `>=` |
+| 1 | vend: no drink sold from an empty slot | paid, no pod, water: sold | the compiler: `rack.podsIn( slot ) < 0` of an unsigned number is always false, so the test is dead |
+| 2 | vend: sold with exactly a cup left | 250 ml: "out of water" | vend's claim, once 1 is fixed: `tank.getLevel() > 250` should be `>=` |
 | 3 | Credit: only 5, 10, 25 and 100 cents are taken | a 3-cent coin is taken | Credit's claim |
 | 4 | Credit: at most 1000 cents | eleven dollar coins: 1100 | Credit's invariant: `insert` |
 | 5 | Credit: nothing left once paid | 100 in, 50 paid: 50 left, and refunded again | Credit's claim: `pay` gives the change *and* keeps it |
@@ -74,9 +75,11 @@ A domain is a set of classes and functions; the simplest is one of either, and `
 function. Each class and function is proved alone, and a claims file may also claim what they do
 together: it is of its own domain and of every domain proved before it. `vend.claims.cpp`
 says, besides what `vend` answers, that a machine just filled sells any drink the credit covers:
-it makes a `Credit`, a `PodRack` and a `WaterTank`, puts in a coin, and asks `vend`.
+it makes a `Credit`, a `PodRack` and a `WaterTank`, puts in a coin, and asks `vend`, lending it
+the three (`const T&`), as the edge does.
 
-`tools/prover` is strong-domains' prover from its main at 62a1323, the same copy as `7-claims`. It
+`tools/prover` is strong-domains' prover from its branch `batch-borrow` at 88f264a, which reads a borrow at
+the ABI (`vend`'s `const T&`), the same copy as the later stages. It
 reads REQUIREMENTS_v5's rule, so since 2026-12-07 this stage has no `_checked`: each domain has one
 ABI, which the edge and the claims call alike, and each entry says it does not throw (`noexcept`).
 It finds the same five errors as before, and the same nine broken rules.

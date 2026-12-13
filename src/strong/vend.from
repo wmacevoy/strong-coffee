@@ -1,1 +1,4 @@
 src/strong/vend.h function
+uses Credit
+uses PodRack
+uses WaterTank

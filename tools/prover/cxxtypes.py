@@ -14,7 +14,10 @@ ABI_V4 = os.environ.get("STRONG_ABI") == "v4"
 OPTIONS = {"no_invariant": False, "buffers": {}, "outside": {}, "only": None, "defined": None, "includes": []}       # buffers: TYPE -> (its data method, its length method)
 LEAN_WORDS = set("""at by do else end for from fun have if in let match mut of open return show then
 where with def theorem structure class instance namespace section import variable universe example
-local private Type Prop given""".split())
+local private Type Prop given
+seal unseal abbrev axiom inductive opaque macro syntax notation infix infixl infixr prefix postfix
+attribute deriving mutual partial unsafe noncomputable protected export omit include calc suffices
+nomatch nofun termination_by decreasing_by repeat unless finally try catch""".split())
 OWN = ("me", "me'", "fuel", "left", "r", "world")       # the model's own names: no name read may be one (reader.named)
 
 
@@ -43,11 +46,14 @@ class BytesT:
     through a `const unsigned char*` local made from it. `fixed` is N for a Strong::fixed<N, of>: a
     window whose length is its type, read only at an index written out below N. `bounds` is (lo, hi,
     the length's C++ type) where the length is a bounded number (a class template of two bounds,
-    read by `number()`): the view is given that it has from lo to hi bytes."""
+    read by `number()`): the view is given that it has from lo to hi bytes. `written`: a window of
+    bytes that may be written (`Strong::subarray<unsigned char*>`), lent for one call: its bytes are
+    a value in and, written back at the caller, a new value out (Method.lent)."""
     width, signed, is_bool = None, False, False
 
-    def __init__(self, length=None, readable=True, ctype="Bytes", fixed=None, bounds=None):
+    def __init__(self, length=None, readable=True, ctype="Bytes", fixed=None, bounds=None, written=False):
         self.length, self.readable, self.ctype, self.fixed, self.bounds = length, readable, ctype, fixed, bounds
+        self.written = written
 
     def lean(self):
         return "Prooc.Bytes"
@@ -61,6 +67,16 @@ class GenT:
 
     def lean(self):
         return "T"
+
+
+class TermT:
+    """A Strong::Term (trusted/term.h): what an end of an exchange sends, receives and seals, read as
+    Network.Term. Nothing is done to one but by term.h's functions, each read as the one of the same
+    name in Network.Ops; so it is never compared, and nothing of how it is laid out is read."""
+    width, signed, is_bool = None, False, False
+
+    def lean(self):
+        return "Network.Term"
 
 
 class ClassT:
@@ -116,5 +132,11 @@ def binders(m):
 
 
 def result_type(m):
+    """What a method gives back, in Lean: its result; and, where it is lent something it may write
+    (a `T&`, a written window), what each such parameter is when it returns, after the result, in
+    the order of the parameters: a borrow is a value in and a new value out."""
     r = "Unit" if m.result is None else m.result.lean()
+    lent = [t.lean() for n, t in m.params if n in getattr(m, "lent", ())]
+    if lent:
+        r = " × ".join([r] + lent)
     return "Prooc.Outcome (%s)" % r if m.throws or m.ends else r
