@@ -46,6 +46,7 @@ prover ... it will get too big to reason about too"). One boundary matters more 
 | `compare.py` | the tree, as the two programs and the script that compare model and C++ | no | no |
 | `subject.py` | a class where it stands in another program: its text, and `pre(...)` at the head of the body | yes | yes |
 | `claims_reader.py`, `claims.py` | a claims file read into the tree; and what is owed of it | the reader | the reader |
+| `exchange.py`, `exchange_claims.py` | two classes as the ends of an exchange; and a claims file of the exchange (`model/runs.h`) read into what is owed of every run | no; yes | yes |
 | `lint.py`, `rules/` | the command, and one file per rule, each with its own state | yes | the rules |
 | `ingress.py` | the rule between proved and unproved code, by words | no | yes |
 | `prooc.py`, `prove.sh`, `judge.sh` | the commands: read then write; the order of the steps; and that nothing written has changed by a byte | | |
@@ -166,6 +167,11 @@ Chosen on purpose (SE1/U4), and all of it outside the proof:
   named one was made from is not changed, and lists each one made by code that is not proved.
   The comparison runs a copy of the class written in `prooc.py`.
 - `Prooc.lean` and `Audit.lean`, written by hand, once; Lean's kernel and its library; the three axioms.
+- **A term is what `trusted/term.h` says, as `Network.lean` says it.** Each of term.h's functions
+  is read as the function of the same name in `Network.Ops`, and that they mean the same is read by
+  a person (term.h's bodies, Network.lean's definitions), and tested by the comparison: a class with
+  terms is compared on terms built by those functions. A program whose terms are bytes gives the
+  same declarations bodies of its own, read by a person.
 - **Lean runs a proof file's commands while it checks it.** `prove.sh` finds a proof file that
   writes over what it is checked against, and no more than that: a proof from a stranger is checked
   in a sandbox.
@@ -420,11 +426,29 @@ class's arrays of bytes or a view, or null if its contract says nothing of it; t
 world's, which the method's model is handed (`world`): so what is owed is owed for every answer
 the function could give and keep its contract. **Trusted:** that it keeps it. The comparison
 compiles a stand-in that keeps the contract and answers by the same world (`Prooc.seeded`).
-**Not yet:** two calls in one method, or one in a loop (each would need a world of its own); a
+Each call in a method is answered by a world of its own (since 2026-12-08): the j-th, from 0, by
+`Prooc.nth world j`, which reads from j·2^62 on, past any word another call reads; so what is owed
+is owed for every answer of each, whatever the others answer, and an invariant that would hold only
+if two calls answered alike fails its proof. The comparison's stand-ins count their calls in the
+method driven and answer by the same worlds. A window may be handed to a function as to a method
+(`reads|writes PARAM size`), and the function's stand-in writes through it (`sample/outside/twice.h`).
+**Not yet:** a call in a loop (each round would need a world of its own); a
 pointer it is handed that is not bytes, but for one its contract says it keeps (`outside NAME keeps
 PARAM`): the function's own state, held by a pointer field of a class read for some methods only, and
 handed to nothing else; it is not modelled, and that it is the function's alone is trusted
 (`sample/outside/gather.h`, `sample/only/clerk.h`).
+
+**A method outside, of what a field holds, handed windows** (since 2026-12-07). `outside NAME of
+FIELD` says NAME is a method of the object that field holds, not a function: its state is the
+method's own and is not modelled, as what a function keeps is (the class is read for some methods
+only, `only`, and the field's class is declared by `needs` or `includes`, not read). A parameter of
+it that is a window (`subarray`, of bytes that may be written or not, `aligned`, or `fixed`) is handed a window
+made where it is handed, of one of the class's arrays of bytes (`Strong::subarray<T>( p, n )`, `Strong::aligned<A, T>( p, n )`,
+`Strong::fixed<N>( p )`), and its contract says `reads|writes PARAM size`: the window's own length is
+owed within the array. `outside NAME throws` says it may end by a throw, which the method passes
+on; one that does not say `noexcept` is refused unless its contract says so. Such a class is not
+compared with the C++ (no stand-in for the method can be made), and says why (`compared no`).
+`sample/outside/courier.h`.
 
 **Signed numbers** (since 2026-11-27): a local may be an `int`, made from an unsigned number as
 C++20 says (its value modulo 2^32), and compared as signed; `+` and `-` of two `int`s as written
@@ -501,6 +525,26 @@ each raw pointer in it is said, and not refused, and what is proved says it stan
 owner, 2026-12-05: the samples shaped as such code is, `Mark`, `Keeper`, `Label`, `Opener`, `Inbox`,
 `Holder`, `Digits`, `frame_begins`, `Stamp`, are marked; the rest take a window). Nothing of this
 is asked under `STRONG_ABI=v4`.
+
+**What crosses the ABI: a value, or a borrow** (the borrow since 2026-12-13, `sample/borrow/`;
+`docs/STRONG_DOMAINS.md`, *A domain's interface*). A parameter may be lent for the call: `const T&` of a number or of a value of
+a proved class (read as the value), `T&` of a number, and a window that may be written
+(`Strong::subarray<unsigned char*>`, by value or `const&`). A `T&` and a written window are a value
+in and a new value out: the model gives each back after the result (`R × P1 × P2`), and the
+comparison prints, after each call, what the C++ left in each beside what the model gives (a window's
+bytes in hex). A written window is written by `set( i, byte )` and `put( i, window )` (a memmove;
+owed: within it), never by `data()`. Each is used by its own name only; refused, saying why: a
+reference that is not a parameter (a field, a local, what is given back), a lambda, a `const_cast`,
+the address of a lent name, a cast of one to a pointer or a reference, `&&`, a window by `T&`, a
+window put into itself, a constructor lent something for writing. The lint's one-name rule holds
+that no two names at a call are one thing, a written window counted as written. Not yet, each refused
+saying so: a `T&` of a value of a proved class, and a call from proved code of something lent for
+writing (the write back at a proved caller). A claim may lend a function of the set an object it made
+(`const T&`). The samples: `append`, `decimal_digits`, `append_number` (bytes and a number written
+into a lent window at a lent place; `append_number`'s proof carries the window through its loop),
+`pour` (two jars lent for reading, and a claim of them), and `Piece` (a write through a window: a
+proved offset and length, queue item 45's (j)).
+
 `ingress.py CLASS...` is the rule: every line under `SUBJECT` that is not one of the proved
 classes is code that is not proved, and the program is refused if such a line makes a value whose
 constructor says `pre`, or calls a method that does. It is part of proving, as a type error is part
@@ -535,6 +579,14 @@ the program's `#include`s are) reads every file as Clang does, and refuses the p
   it is not cast, and it is not in a union: its fields are changed by its methods and nothing else;
 - **a window:** a `subarray` is a local or a parameter, what a named one was made from is not
   changed while it is in scope, and outside `STRONG` nothing of one is called;
+- **a pointer out:** a window's pointer (`data()`) is taken only in the files the program names
+  (`WINDOW_POINTERS`), where a window is handed to what cannot take one (a C library); each place
+  is said, and it is refused anywhere else, proved or not;
+- **an aligned window:** an `aligned` window (said by its type to begin at a multiple of A, as SIMD
+  code needs) is made only in the files the program names (`ALIGNED_MAKERS`), where its memory is
+  allocated so; each place is said, and it is refused anywhere else, proved or not.
+  `RULES="a domain,a pointer out,an aligned window"` (either of the last two may be left out) holds
+  code that is not proved to those rules and its domains alone;
 - **nothing leaves:** no public method of a class under `STRONG` gives back a pointer, a
   reference, a view or an iterator to its own object's state (of any other class it is said);
 - **a context:** what a function recalls (`retain.hpp`) it needs retained, and so does whatever
@@ -552,11 +604,81 @@ cannot read whole is refused.
 
 **A window.** A parameter of type `Strong::subarray<const unsigned char*>` is a byte view, read
 by `at( i )` and `size()`: what is owed is that every index is below `size()`, as for a pointer
-and its length. No sample here has one yet: it is exercised by the program this was built for,
-and by `lint.py`'s cases. A `Strong::fixed<N, of>` (the same `subarray.h`) is a window of N bytes by
+and its length. Its bytes are copied into one of the class's arrays by `copy( to, i, n )`, read as
+memcpy from the view (owed: both within); and it is handed on by `sub( i, n )`, a window of its own,
+or whole, to a method of the class's own or to a part's constructor, read as a view handed on
+(owed: within it). A constructor may take one. A method may give one back, made of the class's
+bytes or of a view, `const Strong::subarray<T> w( p, n ); return w;` (since 2026-12-08): owed that
+its n bytes at p lie within the array (or the view); one that may be written is of the class's array,
+not a view. What its caller does with it after is the caller's to keep: that the array is not
+changed while it reads (`sample/outside/twice.h`). The samples `Checksum` and `Kept` (`sample/view/`)
+are read so; and the program this was built for. A `Strong::fixed<N, of>` (the same `subarray.h`) is a window of N bytes by
 its type: it is read only at an index written out below N, and any other index is refused, so its
 reads cannot fail and nothing is owed of them; its `size()` is N. Whoever makes one keeps that the
 N bytes are there (gosh: `src/meetup/sealed.h`, where the length has just been found N).
+
+**A term** (since 2026-12-12, `sample/exchange/`: `Sender` and `Receiver`, the toy exchange's two
+ends; REQ8/PRO-1). A `Strong::Term` (`trusted/term.h`) may be a field, a local, a parameter (by value
+or `const&`) or a method's result, and is `Network.Term` in the model (`Network.lean`, which the
+model then imports). A class whose file includes a `term.h` is read with the prover's own text of
+it, written into the text read (`gen/C.subject.hpp`), whatever copy the file includes; a
+`Strong::Term` of any other text is refused. A term is made, taken apart and told by term.h's
+functions alone: `pub`, `key`, `pair`, `first`, `second`, `is_pub`, `number`, `seal`, `opens` and
+`opened`, each read as `Network.Ops`'s of the same name (all total: nothing is owed of a call); and
+it may be kept (`x = term;`, or `T x = term;`), handed to the class's own methods, and given back.
+Anything else done to a term is refused, saying so: a term compared (`==`), its own `kind()`, `n()`,
+`part()`, `make` or constructor, its address, and a function that is not term.h's handed one. A
+field that is a term is assigned by each constructor, as any field. The comparison hands a method a
+term as a word of the script (`p5`, `s0`, `P.a.b`, `S.k.n.p`; half the time the shape an end
+sends: a number beside a term sealed under the key with it), made in the C++ by term.h's functions
+(a secret other than the key by `Term::make`, as no end can), and both print a term given back the
+same way. A constructor that takes a term is not yet read.
+
+**What is claimed of an exchange** (since 2026-12-12, `claims/Sender_Receiver.claims.cpp`;
+REQ8/PRO-1 to REQ8/PRO-3). Two classes proved earlier in the run, each with a constructor of no
+arguments and `Strong::Term receive( const Strong::Term& )` and `act( const Strong::Term& )`, are the
+two ends of an exchange (`exchange.py` writes them as `Network.End`s, `gen/A_BExchange.lean`). What
+is claimed of every run the network can make of them is written as a test, `claims/A_B.claims.cpp`,
+in the words of `model/runs.h`:
+
+    for ( const Run<Sender, Receiver>& w : runs<Sender, Receiver>() ) {
+      for ( const Strong::Term& t : w.handed_b() ) {
+        Receiver r = w.b();
+        r.receive( t );
+        HOLDS( r.last() == w.b().last() && r.expects() == w.b().expects() );
+      }
+    }
+
+`prove.sh A B A_B` reads it with `exchange_claims.py` into what is owed
+(`gen/A_BClaimsOwed.lean`: `∀ w, Network.Reach a b w → ...`), runs it small (`PROOC_RUN`: every
+run of up to four steps the ends' own terms make), and proves and audits it as any claims file. To
+what every such file owes is added `Network.Accepts` of the two ends (REQ8/PRO-2): an honest run
+reaches a step where an end accepts what it is handed. Ends that never accept anything have every
+claim of what they keep hold, saying nothing; that one cannot be proved of them, and their claims
+are refused (`sample/exchange/red/deaf.h`). A
+run has its ends (`w.a()`, `w.b()`, copies), what the network can make (`w.knows( t )`), whether a
+key sealed two terms under one nonce (`w.sealed_once( k )`), and, as lists, what was sent, handed
+each end, and given each end by its user. What `exchange_claims.py` does not read it refuses
+(`test_prooc.py`, `exchange_claims_cases`); a method that changes an end made outside the loop it is
+called in among them, since a loop here carries nothing from one round to the next. The red cases
+are the same file said of the faulty ends of `sample/exchange/red/`, false run small and proved false
+(`exchange/check.sh`).
+
+**Datagrams, and their codec** (since 2026-12-12; `docs/PROPOSAL_protocol-claims.md`, steps 3 and
+4). What crosses the network is a datagram: a head of bytes in the clear, and a body, a term
+(`Network.Datagram`). The network may write any head; a body it may send only if it knows it. A
+codec (`Network.Codec`) reads a head as a number, or as none; an end of datagrams
+(`Network.Wire`) is an end of terms read through it (`Codec.Is`) when, handed a datagram whose head
+is a number `n`, it does what the end of terms does handed `pair (pub n) body`, and handed one
+whose head is none, it changes nothing and sends nothing. Then `Codec.reach`, proved in
+`Network.lean`: every world two such wire ends reach, their ends of terms reach, so every claim
+proved of the exchange of terms holds of the exchange of datagrams. Seen red: an end that may
+change its state on a head that is none, and the theorem does not go through. A head is a domain
+as any class is: `sample/exchange/head.h`, a count's eight bytes most significant first, and
+`claims/Head.claims.cpp`, the codec's two claims, a count written is read back, and any eight bytes
+are the head of the count they are read as; proved, and seen red with one byte shifted wrong (false
+run small). For that claim a HOLDS may hand a window to a const method (`test_prooc.py`,
+`window_asks`). **Not yet:** a wire end read from C++ and proved `Codec.Is` of its end of terms.
 
 **Not yet:** a class that uses a template at a signed or a floating type (the template is proved of
 those; the classes that use it are read with unsigned numbers only); arithmetic on a T;

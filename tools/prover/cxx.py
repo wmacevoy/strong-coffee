@@ -230,6 +230,15 @@ class OtherCall(Node):
 
 
 @dataclass
+class TermOp(Node):
+    """A call of one of trusted/term.h's functions, `Strong::name( args )`: the function of the same
+    name in Network.Ops. `gives` is what it gives: "term", "bool" (then it is a condition) or "u64"."""
+    name: str
+    args: list
+    gives: str
+
+
+@dataclass
 class Made(Node):
     """`field( args )` in the initializer list, of a field that is a value of another class
     (`klass`, a ClassT): made by that class's constructor (`ctor`, the one C++ calls)."""
@@ -409,6 +418,8 @@ class OutCall(Node):
     name: str
     args: list
     result: object      # (width, signed) of what it gives back, or None
+    lengths: list = field(default_factory=list)     # (param, its window's length): a window handed it, by param
+    nth: int = 0        # which of the method's calls outside it is, from 0: its world is its own (Prooc.nth)
 
 
 @dataclass
@@ -461,6 +472,24 @@ class Sub(Node):
 
 
 @dataclass
+class WinSet(Node):
+    """`w.set( i, x )`: one byte of a window lent for writing (a parameter, `view`), at i, owed below
+    its size. The window's bytes are a value in and a new value out (Method.lent)."""
+    view: str
+    index: Node
+    value: Node
+
+
+@dataclass
+class WinPut(Node):
+    """`w.put( i, from )`: the bytes of another window (`src`, a Sub: whole, or by sub()), copied into
+    a window lent for writing (`view`) from i, owed within both."""
+    view: str
+    at: Node
+    src: Node
+
+
+@dataclass
 class Gives(Node):
     """`const U x( ... );`, a value of a class that is not read, made to be given back: what is owed
     is that the bytes each std::string of it is made of are there. `spans`: (field, view, at, n) for
@@ -499,6 +528,8 @@ class Method:
         self.name, self.const, self.public, self.result, self.place = name, const, public, result, place
         self.params = []
         self.lengths = {}
+        self.lent = []              # the parameters lent for writing (`T&`, a written window): given back after the result
+        self.borrowed = []          # the parameters lent (those, and each `const T&`): used by their own names only
         self.body = None            # a Block
         self.pre, self.tested = [], False
         self.fuel = False
@@ -600,7 +631,7 @@ class Klass:
 @dataclass
 class Ask(Node):
     """`obj.method( args )`, in a condition: a const method of an object of the proof. `args`:
-    numbers."""
+    numbers, or a Window."""
     method: str
     obj: str = None
     klass: str = None

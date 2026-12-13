@@ -5,10 +5,10 @@ of Clang and refuses nothing: what it is given was read, and checked, by reader.
 import re
 
 from cxx import (Byte, Call, Cmp, Compl, Conv, Count, Div, Elem, Lit, LNot, Logic, Name, NonZero,  # noqa: F401
-                 OtherCall, Made, FieldDo, LocalDo, Paren, Bin, SignedBin, Shift, Size, Truth, Value,
+                 OtherCall, Made, FieldDo, LocalDo, Paren, Bin, SignedBin, Shift, Size, TermOp, Truth, Value,
                  Block, Break, CallStmt, Compound, Continue, Decl, ForLoop, Ite, Fill, Memcpy, Memset, ObjDecl, OutCall, OutDo, Ret, walk,
-                 Seq, Set, Skip, Sorted, Step, Sub, Bswap, Gives, Throw, End, ViewDecl, WhileLoop, walk)
-from cxxtypes import OPTIONS, ClassT, GenT, binders, convert, lean_name, result_type
+                 Seq, Set, Skip, Sorted, Step, Sub, Bswap, Gives, Throw, End, ViewDecl, WhileLoop, WinSet, WinPut, walk)
+from cxxtypes import OPTIONS, ClassT, GenT, TermT, binders, convert, lean_name, result_type
 
 
 class Writer:
@@ -109,7 +109,13 @@ class Writer:
             return "«outside»"        # its answer, taken before the statement it stands in (hoist)
         if isinstance(e, Compl):
             return "(~~~%s)" % self.expr(e.e)
+        if isinstance(e, TermOp):
+            return self.term_op(e)
         raise TypeError("not an expression of the tree: %r" % (e,))
+
+    def term_op(self, e):
+        """A call of one of trusted/term.h's functions: Network.Ops's of the same name."""
+        return "(Network.Ops.%s%s)" % (lean_name(e.name), "".join(" " + self.expr(a) for a in e.args))
 
     def nat(self, e):
         """A number as a Nat: a literal as it is written, else its value."""
@@ -127,6 +133,8 @@ class Writer:
             return ("True" if c.value else "False"), True
         if isinstance(c, NonZero):
             return self.leaf("(%s ≠ 0#%d)" % (self.expr(c.e), c.width))
+        if isinstance(c, TermOp):       # is_pub or opens: a Bool
+            return self.leaf("(%s = true)" % self.term_op(c))
         if isinstance(c, LNot):
             text, pure = self.cond(c.c)
             return ("(¬ %s)" % text, True) if pure else ("(do pure (!(← %s)))" % text, False)
@@ -199,6 +207,8 @@ class Writer:
         return "%slet .gave %s := %s | %s" % (pad, x, outcome, self.say_return(None, "thrown"))
 
     def say_return(self, value, outcome=None):
+        if self.m.lent and value is not None:   # a borrow for writing: what each is now, after the result
+            value = "(%s)" % ", ".join([value] + [lean_name(n) for n in self.m.lent])
         if self.m.throws or self.m.ends:        # what it gives back is a Prooc.Outcome
             value = "." + outcome if outcome else "(.gave %s)" % value
         return "return .ret (me, %s)" % value if self.loops else "return (me, %s)" % value
@@ -212,6 +222,8 @@ class Writer:
             for x in walk(top):
                 if isinstance(x, LocalDo):
                     names.add(x.x)
+                elif isinstance(x, (WinSet, WinPut)):
+                    names.add(x.view)
                 elif isinstance(x, (Set, Compound, Step)):
                     if isinstance(x.target, Name) and x.target.what != "field":
                         names.add(x.target.x)
@@ -254,7 +266,9 @@ class Writer:
         self.defs += B
         raw = (["me"] if me_changed else []) + [n for n, _ in state]
         fresh = ["«%s'»" % n for n in raw]
-        out.append("%slet %s ← %s ‹FUEL› %s" % (pad, "(%s)" % ", ".join(fresh) if fresh else "_", name, args))
+        # called by its whole name: a parameter or local of the method's own name (`ack( uint32_t ack )`)
+        # would otherwise be read as the start of it
+        out.append("%slet %s ← %s.%s ‹FUEL› %s" % (pad, "(%s)" % ", ".join(fresh) if fresh else "_", self.k.name, name, args))
         for n, f in zip(state_names, fresh):
             out.append("%s%s := %s" % (pad, n, f))
 
@@ -317,9 +331,11 @@ class Writer:
 
     # ---- statements
 
-    def term(self, call, t):
+    def term(self, call, t, param=None):
         """A number the contract says (a literal, a parameter, or PARAM-LIT, PARAM+LIT), as an Int,
-        of the call's arguments."""
+        of the call's arguments; or `size`, the length of the window handed as PARAM."""
+        if t == "size":
+            return "((%s).toNat : Int)" % self.expr(dict(call.lengths)[param])
         m = re.match(r"^(-?\d+)$|^(\w+)(?:([+-])(\d+))?$", t)
         if m is None:
             raise TypeError("a number in a contract that is not a literal, a parameter, or PARAM-LIT: %s" % t)
@@ -347,20 +363,24 @@ class Writer:
             ok = []
             for p, count in contract["reads"] + contract["writes"]:
                 field, off, size = sizes[p]
-                n = self.term(call, count)
+                n = self.term(call, count, p)
                 ok.append("0 ≤ %s ∧ %s + %s ≤ %s" % (n, off, n, size))
             width, signed = call.result if call.result else (8, False)
+            world = "world" if call.nth == 0 else "(Prooc.nth world %d)" % call.nth     # this call's own
             if call.result is None:
                 answer = "()"
             elif contract["gives"]:
-                answer = "(Prooc.pick %d %s %s (world 0))" % (width, self.term(call, contract["gives"][0]), self.term(call, contract["gives"][1]))
+                answer = "(Prooc.pick %d %s %s (%s 0))" % (width, self.term(call, contract["gives"][0]), self.term(call, contract["gives"][1]), world)
             else:
-                answer = "((world 0).setWidth %d)" % width
+                answer = "((%s 0).setWidth %d)" % (world, width)
             out.append("%slet «outside» ← Prooc.outside (%s) %s" % (pad, " ∧ ".join("(%s)" % x for x in ok) or "True", answer))
             for p, count in contract["writes"]:
                 field, off, size = sizes[p]
-                out.append("%sme := { me with %s := Prooc.scribble me.%s (%s).toNat (%s).toNat world }"
-                           % (pad, lean_name(field), lean_name(field), off, self.term(call, count)))
+                out.append("%sme := { me with %s := Prooc.scribble me.%s (%s).toNat (%s).toNat %s }"
+                           % (pad, lean_name(field), lean_name(field), off, self.term(call, count, p), world))
+            if contract["throws"]:      # it may end by its throw (the world says): this passes it on
+                out.append("%sif (%s 0) ≠ 0#64 then" % (pad, world))
+                out.append("%s  %s" % (pad, self.say_return(None, "thrown")))
 
     def stmts(self, s, depth, out):
         pad = "  " * depth
@@ -407,6 +427,14 @@ class Writer:
             else:
                 out.append("%sme := { me with %s := (← Prooc.%s me.%s %s %s %s (%s).toNat) }"
                            % (pad, lean_name(s.field), how, lean_name(s.field), k, what, j, self.expr(s.n)))
+        elif isinstance(s, WinSet):     # a byte of a window lent for writing: it becomes what the write leaves it
+            out.append("%s%s := (← Prooc.Bytes.write %s (%s).toNat %s)"
+                       % (pad, lean_name(s.view), lean_name(s.view), self.expr(s.index), self.expr(s.value)))
+        elif isinstance(s, WinPut):
+            src = s.src
+            whole = src.field is None and src.j is None and isinstance(src.n, Size) and src.n.view == src.view
+            out.append("%s%s := (← Prooc.Bytes.put %s (%s).toNat %s)"
+                       % (pad, lean_name(s.view), lean_name(s.view), self.expr(s.at), lean_name(src.view) if whole else self.expr(src)))
         elif isinstance(s, Fill):
             k = "(%s).toNat" % self.expr(s.k) if s.k is not None else "0"
             out.append("%sme := { me with %s := (← Prooc.fill me.%s %s %d#8 (%s).toNat) }"
@@ -536,6 +564,8 @@ def field_zero(f):
         return "%s.raw" % f.type.k.name      # a part's storage before its constructor has run
     if isinstance(f.type, GenT):
         return "default"        # storage of a type of which nothing is known: any value of it
+    if isinstance(f.type, TermT):
+        return "Network.Term.pub 0"
     z = "0#%d" % f.type.width
     return z if f.count is None else "Vector.replicate %d %s" % (f.count, z)
 
@@ -630,8 +660,17 @@ def collections(k):
     return L
 
 
+def has_terms(k):
+    """Whether a Strong::Term is anywhere in the class: then its model is written with Network."""
+    methods = k.methods + k.ctors + k.factories
+    types = [f.type for f in k.fields] + [m.result for m in methods] + [t for m in methods for _, t in m.params]
+    tops = [k.inv] + [top for m in methods for top in [getattr(m, "body", None)] + [i.value for i in getattr(m, "inits", [])]]
+    trees = [x for top in tops if top is not None for x in walk(top)]
+    return any(isinstance(t, TermT) for t in types) or any(isinstance(x, TermOp) for x in trees)
+
+
 def emit_model(k, src):
-    L = ["import Prooc"] + ["import %sModel" % u for u in k.uses] + ["",
+    L = ["import Prooc"] + (["import Network"] if has_terms(k) else []) + ["import %sModel" % u for u in k.uses] + ["",
          "/-! GENERATED by prover/prooc.py from %s. Do not edit." % src,
          "Each method of %s as a function: the state and the arguments in, the new state and the" % k.name,
          "result out, or `none` where the C++ would read or write outside an array or a view.",
@@ -694,7 +733,8 @@ def emit_model(k, src):
                      % (k.name, lean_name(m.name + "_pre"), k.ga, "".join(" " + lean_name(n) for n, _ in m.params)))
         L += lines
         if not m.body.stmts or not isinstance(m.body.stmts[-1], (Ret, Throw)) and not (isinstance(m.body.stmts[-1], End) and m.body.stmts[-1].c is None):
-            L.append(("  return (me, .gave ())" if m.throws or m.ends else "  return (me, ())") if m.result is None else
+            L.append(("  return (me, .gave ())" if m.throws or m.ends else
+                      "  return (me, (%s))" % ", ".join(["()"] + [lean_name(n) for n in m.lent]) if m.lent else "  return (me, ())") if m.result is None else
                      "  none  -- the C++ falls off the end: undefined")
         L.append("")
     L.append("end %s" % k.name)

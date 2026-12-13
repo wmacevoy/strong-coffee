@@ -1,0 +1,64 @@
+import Forgetful_ReceiverClaimsOwed
+import Sender_ForgettingClaimsOwed
+import Sender_DeafClaimsOwed
+open Network
+
+/-! Each fault of prover/sample/exchange/red, and the attack on it proved: what claims/
+Sender_Receiver.claims.cpp claims, said of the faulty end in place of its own and generated as for
+the sample (exchange/check.sh), is false: a run the network can make of the ends, read by the
+generator from the C++, where a claim fails. -/
+
+/-- A sender that does not count: two terms sealed under the key and nonce 0, and the network has
+the key. -/
+theorem forgetful_fails : ¬ Forgetful_ReceiverClaims.Owed := by
+  intro o
+  let m (i : Nat) : Term := .pair (.pub 0) (.seal (.secret 0) (.pub 0) («given» i))
+  have h0 := Reach.start (ea := Forgetful_Receiver.forgetful) (eb := Forgetful_Receiver.receiver)
+    (a := ⟨.secret 0, 0#64⟩) (b := ⟨.secret 0, 0#64, .pub 0⟩)
+    (by simp [Forgetful_Receiver.forgetful, Forgetful.new, Ops.key, pure])
+    (by simp [Forgetful_Receiver.receiver, Receiver.new, Ops.key, Ops.pub, pure])
+  have h1 := Reach.a_acts (i := 0) (a' := ⟨.secret 0, 0#64⟩) (out := [m 0]) h0
+    (by simp [Forgetful_Receiver.forgetful, Forgetful.act, Ops.pub, Ops.pair, Ops.«seal», m])
+  have h2 := Reach.a_acts (i := 1) (a' := ⟨.secret 0, 0#64⟩) (out := [m 1]) h1
+    (by simp [Forgetful_Receiver.forgetful, Forgetful.act, Ops.pub, Ops.pair, Ops.«seal», m])
+  apply (o.secrets_are_kept _ h2).1
+  show Knows ([m 1] ++ ([m 0] ++ [])) (.secret 0)
+  exact .twice (n := .pub 0) (p := «given» 0) (q := «given» 1) (.snd (a := .pub 0) (.sent (by simp [m])))
+    (.snd (a := .pub 0) (.sent (by simp [m]))) (by simp [«given»])
+
+/-- A receiver that does not compare the count: having taken counts 0 and then 1, it is handed
+count 0 again, and what it keeps changes. -/
+theorem forgetting_fails : ¬ Sender_ForgettingClaims.Owed := by
+  intro o
+  let m (c i : Nat) : Term := .pair (.pub c) (.seal (.secret 0) (.pub c) («given» i))
+  have h0 := Reach.start (ea := Sender_Forgetting.sender) (eb := Sender_Forgetting.forgetting)
+    (a := ⟨.secret 0, 0#64⟩) (b := ⟨.secret 0, 0#64, .pub 0⟩)
+    (by simp [Sender_Forgetting.sender, Sender.new, Ops.key, pure])
+    (by simp [Sender_Forgetting.forgetting, Forgetting.new, Ops.key, Ops.pub, pure])
+  have h1 := Reach.a_acts (i := 0) (a' := ⟨.secret 0, 1#64⟩) (out := [m 0 0]) h0
+    (by simp [Sender_Forgetting.sender, Sender.act, Ops.pub, Ops.pair, Ops.«seal», m])
+  have h2 := Reach.a_acts (i := 1) (a' := ⟨.secret 0, 2#64⟩) (out := [m 1 1]) h1
+    (by simp [Sender_Forgetting.sender, Sender.act, Ops.pub, Ops.pair, Ops.«seal», m])
+  have h3 := Reach.to_b (t := m 0 0) (b' := ⟨.secret 0, 1#64, «given» 0⟩) (out := [.pub 0]) h2
+    (.sent (by simp [m]))
+    (by simp [Sender_Forgetting.forgetting, Forgetting.receive, Forgetting.receive.block1,
+      Forgetting.receive.block2, m, Ops.first, Ops.second, Ops.is_pub, Ops.opens, Ops.number, Ops.opened, Ops.pub])
+  have h4 := Reach.to_b (t := m 1 1) (b' := ⟨.secret 0, 2#64, «given» 1⟩) (out := [.pub 0]) h3
+    (.sent (by simp [m]))
+    (by simp [Sender_Forgetting.forgetting, Forgetting.receive, Forgetting.receive.block1,
+      Forgetting.receive.block2, m, Ops.first, Ops.second, Ops.is_pub, Ops.opens, Ops.number, Ops.opened, Ops.pub])
+  have := o.a_term_again_changes_nothing _ h4 (m 0 0) (by simp)
+  simp [After, Holds, Forgetting.receive, Forgetting.receive.block1, Forgetting.receive.block2,
+    Forgetting.last, Forgetting.expects, m, Ops.first, Ops.second, Ops.is_pub, Ops.opens, Ops.number,
+    Ops.opened, Ops.pub, «given»] at this
+
+/-- A receiver that takes nothing: no honest run reaches a step where either end accepts what it is
+handed, so what is owed is refused (REQ8/PRO-2), whatever else holds of it. -/
+theorem deaf_fails : ¬ Sender_DeafClaims.Owed := by
+  intro o
+  obtain ⟨w, t, -, -, h⟩ := o.«an honest run accepts»
+  rcases h with ⟨a', out, ha, ne⟩ | ⟨b', out, hb, ne⟩
+  · simp [Sender_Deaf.sender, Sender.receive] at ha
+    exact ne ha.1.symm
+  · simp [Sender_Deaf.deaf, Deaf.receive] at hb
+    exact ne hb.1.symm

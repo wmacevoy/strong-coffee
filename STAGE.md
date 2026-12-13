@@ -7,6 +7,7 @@ make test                  # PASS, and two new cases: change given once, and wha
 make safe                  # safe: PASS
 make counterexamples       # none: every rule holds on these inputs
 sh tools/proofs.sh         # proofs: PASS
+make borrow-kept           # borrow-kept: PASS (a borrow kept is refused)
 ```
 
 | | Fixed in | How |
@@ -55,6 +56,14 @@ serves coffee. Those are tested.
 
 `main` has the slides (`slides/`) and the approach written out (`docs/STRONG_DOMAINS.md`).
 
-`tools/prover` is strong-domains' prover from its main at 62a1323, the same copy as `7-claims`. It
+**A borrow kept is refused.** `vend` is lent the credit, the rack and the tank for each call
+(`const T&`, `3-domains`), and it is proved so: its proof rests on theirs, and its claims lend it the
+objects they make. That it keeps none of them is held before any proof: `make borrow-kept` puts a
+copy of this tree through `tools/proofs.sh` with `vend` made to name the credit a second time
+(`const Credit& kept = credit;`), and the prover refuses it: "a reference that is not a parameter
+(a field, a local, or what is given back): a borrow is lent for one call".
+
+`tools/prover` is strong-domains' prover from its branch `batch-borrow` at 88f264a (a borrow read at
+the ABI), the same copy as `4-errors` to `7-claims`. It
 reads REQUIREMENTS_v5's rule, so since 2026-12-07 this stage has no `_checked`: each domain has one
 ABI, which the edge and the claims call alike, and each entry says it does not throw (`noexcept`).

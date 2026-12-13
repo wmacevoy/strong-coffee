@@ -116,6 +116,44 @@ REFUSED = [
 ]
 
 
+
+# The ABI is a borrow (since 2026-12-13): a `const T&`, a `T&` and a written window are lent for one
+# call, used by their own names only, and kept by no one. Each way of keeping or reaching one
+# otherwise is refused, saying why (docs/STRONG_DOMAINS.md, "The ABI is a borrow").
+def lender(extra, fields="private:\n  uint32_t level;"):
+    return ('#pragma once\n#include <cstdint>\n#include "%s"\nclass Gauge {\npublic:\n  Gauge() noexcept { level = 0; }\n'
+            '  bool invariant() const { return true; }\n%s\n%s\n};\n' % (os.path.join(HERE, "trusted", "subarray.h"), extra, fields))
+
+
+REFUSED += [
+    ("a lent reference kept in a field", lender("  void keep( uint32_t& x ) noexcept { x = 0; }",
+                                                "private:\n  uint32_t level;\n  uint32_t& kept = level;"), "nothing keeps or gives back a reference"),
+    ("a lent reference given back", lender("  uint32_t& back( uint32_t& x ) noexcept { return x; }"), "nothing keeps or gives back a reference"),
+    ("a lent reference named again by a local reference", lender("  void again( uint32_t& x ) noexcept { uint32_t& y = x; y = 1; }"),
+     "nothing keeps or gives back a reference"),
+    ("a lent reference captured by a lambda", lender("  void cap( uint32_t& x ) noexcept { auto g = [&x]() { return x; }; level = g(); }"),
+     "a lambda: what it captures by reference could outlive the call"),
+    ("a const reference written through a const_cast", lender("  void cast( const uint32_t& x ) noexcept { const_cast<uint32_t&>( x ) = 1; }"),
+     "a const_cast"),
+    ("a lent reference cast to a reference of another type", lender("  void rc( uint32_t& x ) noexcept { level = reinterpret_cast<uint64_t&>( x ); }"),
+     "cast to a pointer or a reference"),
+    ("the address of a lent reference", lender("  void addr( uint32_t& x ) noexcept { uint32_t* p = &x; *p = 1; }"),
+     "the address of 'x', which is lent for this call"),
+    ("a parameter by &&", lender("  void mv( uint32_t&& x ) noexcept { level = x; }"), "a parameter by `&&`"),
+    ("a window by T&", lender("  void w( Strong::subarray<unsigned char*>& to ) noexcept { to.set( 0, 1 ); }"), "a window by `T&`"),
+    ("a window lent for writing, put into itself", lender("  void w( Strong::subarray<unsigned char*> to ) noexcept { if ( to.size() > 2 ) to.put( 1, to.sub( 0, 1 ) ); }"),
+     "a window put into itself"),
+    ("a window lent for writing, given back", lender("  Strong::subarray<unsigned char*> k( Strong::subarray<unsigned char*> to ) noexcept { return to; }"),
+     "a return, of a value that is not read"),
+    ("a method lent a number for writing, called from proved code (not yet)",
+     lender("  void inc( uint32_t& x ) noexcept { x = x + 1; }\n  void two() noexcept { uint32_t y = 0; inc( y ); level = y; }"),
+     "from proved code (not yet: the write back at a proved caller)"),
+    ("a T& of a value of a proved class (not yet)",
+     "#pragma once\n#include <cstdint>\nclass P { public: P() noexcept { v = 0; } void bump() noexcept { v = v + 1; } bool invariant() const { return true; } private: uint32_t v; };\n"
+     "class Gauge { public: Gauge() noexcept { n = 0; } void f( P& p ) noexcept { n = 0; } bool invariant() const { return true; } private: uint32_t n; };\n",
+     "a `T&` of a value of another class (not yet"),
+]
+
 def refusals():
     for name, source, expect in REFUSED:
         with tempfile.TemporaryDirectory() as d:
@@ -182,6 +220,13 @@ def model_wrong(work):
             'out.append(pad + self.say_return(("1#32" if isinstance(s.value, Lit) else self.expr(s.value)) if s.value is not None else "()"))')(work)
 
 
+def borrow_wrong(work):
+    """The generator made to give back what a method was lent for writing as 0, whatever the method
+    left it: nothing owed of memory is false of that model, but it is not the C++."""
+    replace("model.py", 'value = "(%s)" % ", ".join([value] + [lean_name(n) for n in self.m.lent])',
+            'value = "(%s)" % ", ".join([value] + [("0#64" if n == "at" else lean_name(n)) for n in self.m.lent])')(work)
+
+
 OWED = """/-- Everything owed. -/
 theorem owed : Gauge.Owed :=
   { new_safe, new_inv, get_safe, get_same, getLimit_safe, getLimit_same, set_safe, set_inv,
@@ -234,6 +279,34 @@ RED = [
      replace("from/Gather", "outside take_in gives -1 n", "outside take_in gives -1 64"), 1, "GatherProof.lean"),
     ("a pointer handed to the function outside that its contract says nothing of: refused", "Gather",
      replace("from/Gather", "outside take_in writes out n\n", ""), 2, "its contract does not say how many bytes"),
+    ("as it is: proved, two calls outside in one method, one handed a window, and a window given back; compared, each call answered by its own world", "Twice",
+     lambda work: None, 0, "PROVED Twice: 10 statements; model and C++ agree"),
+    ("two calls outside answered alike would be needed: an invariant that holds only if they agree fails its proof (each answers by a world of its own)", "Twice",
+     lambda work: (replace("sample/outside/twice.h", "got = (uint64_t)a + (uint64_t)b;", "got = (uint64_t)a - (uint64_t)b;")(work),
+                   replace("sample/outside/twice.h", "return got <= 32;", "return got == 0;")(work)), 1, "TwiceProof.lean"),
+    ("a window handed to a function outside one byte longer than its array: its safety proof fails", "Twice",
+     replace("sample/outside/twice.h", "( first, 16 ) )", "( first, 17 ) )"), 1, "TwiceProof.lean"),
+    ("a window given back one byte longer than the array it is made of: its safety proof fails", "Twice",
+     replace("sample/outside/twice.h", "w( second, 16 )", "w( second, 17 )"), 1, "TwiceProof.lean"),
+    ("a call of a function outside in a loop: refused (each round would need a world of its own)", "Twice",
+     replace("sample/outside/twice.h", "    int b = take_in( second, 16 );", "    int b = 0;\n    for ( uint64_t i = 0; i < 2; i++ ) {\n      b = take_in( second, 16 );\n    }"), 2, "in a loop (not yet"),
+    ("as it is: proved, a method outside of what a field holds, handed windows of the class's bytes, which may throw; said not compared", "Courier",
+     lambda work: None, 0, "NOT COMPARED with the C++"),
+    ("a window handed outside one byte longer than the array it is made of: its safety proof fails", "Courier",
+     replace("sample/outside/courier.h", "n > 32 )", "n > 33 )"), 1, "CourierProof.lean"),
+    ("a window handed outside to be written, one byte longer than its array: its safety proof fails", "Courier",
+     replace("sample/outside/courier.h", "( got, n - 16 )", "( got, n - 15 )"), 1, "CourierProof.lean"),
+    ("a window handed outside, of a cast pointer moved a byte in: its last byte is past its array, and the safety proof fails", "Courier",
+     replace("sample/outside/courier.h", "Strong::fixed<4>( key )", "Strong::fixed<4>( (const unsigned char*)key + 1 )"), 1, "CourierProof.lean"),
+    ("a window handed outside made of what is not the class's: refused", "Courier",
+     replace("sample/outside/courier.h", "Strong::aligned<16, const unsigned char*>( box, n ),", "Strong::aligned<16, const unsigned char*>( (const unsigned char*)\"0123456789abcdef0123456789abcdef\", n ),"),
+     2, "not made of one of this class's arrays of bytes"),
+    ("a window handed outside whose size its contract says nothing of: refused", "Courier",
+     replace("from/Courier", "outside open reads key size\n", ""), 2, "whose contract does not say once"),
+    ("a method outside called of a field its contract does not name: refused", "Courier",
+     replace("from/Courier", "outside open of lock", "outside open of vault"), 2, "is called of what is not the field its contract names"),
+    ("a method outside that may throw (it does not say noexcept), its contract silent on it: refused", "Courier",
+     replace("from/Courier", "outside open throws\n", ""), 2, "its contract does not say so"),
     ("as it is: proved, a class read for two of its methods only, one handing an outside function what it keeps, and said not compared", "Clerk", lambda work: None, 0, "NOT COMPARED with the C++"),
     ("what the function outside keeps is not a field that holds its own state: refused", "Clerk",
      replace("sample/only/clerk.h", "return ledger_stamp( book, mark, 8 ) >= 0;", "return ledger_stamp( mark, mark, 8 ) >= 0;"), 2, "is not a field of this class that holds"),
@@ -327,6 +400,18 @@ RED = [
     ("as it is, a method over a window (subarray): proved", "Checksum", lambda work: None, 0, "PROVED Checksum"),
     ("the method reads the byte at its length: the proof fails", "Checksum",
      replace("sample/wire/frame.h", "i < data.size(); i++", "i <= data.size(); i++"), 1, "ChecksumProof.lean"),
+    ("as it is, a window's bytes copied into the class's own by copy(): proved", "Kept", lambda work: None, 0, "PROVED Kept"),
+    ("the copy takes eight bytes after the first having seen eight in all: the safety proof fails", "Kept",
+     replace("sample/view/kept.h", "if ( data.size() < 9 ) {\n      return 0;\n    }\n    data.copy(",
+                                "if ( data.size() < 8 ) {\n      return 0;\n    }\n    data.copy("), 1, "KeptProof.lean"),
+    ("a window handed on by sub() a byte further on than it was seen to reach: the safety proof fails", "Kept",
+     replace("sample/view/kept.h", "take( data.sub( 1, 8 ) );", "take( data.sub( 2, 8 ) );"), 1, "KeptProof.lean"),
+    ("a sub() of a sub(), a window made in passing: refused (outside the subset)", "Kept",
+     replace("sample/view/kept.h", "take( data.sub( 1, 8 ) );", "take( data.sub( 1, 8 ).sub( 0, 8 ) );"),
+     2, "not in the spike's subset"),
+    ("a window's copy() into what is not one of the class's arrays of bytes: refused", "Kept",
+     replace("sample/view/kept.h", "data.copy( bytes, 1, 8 );", "data.copy( &got, 1, 4 );"),
+     2, "not one of this class's arrays of bytes"),
     # REQUIREMENTS_v5 SHAPE-4: the ABI (public, no pre) says what it throws, and takes and gives no raw pointer
     ("REQ5/SHAPE-4: a method of the ABI says neither noexcept nor THROWS: refused", "Checksum",
      replace("sample/wire/frame.h", "uint32_t get( void ) const noexcept", "uint32_t get( void ) const"), 2, "does not say what it throws"),
@@ -513,6 +598,25 @@ RED = [
      replace("from/Latch", "ends see:", "ends sea:"), 2, "has no method or constructor of that name"),
     ("the generator translates wrongly: the proofs pass, and the comparison with the C++ fails", "Tally",
      model_wrong, 1, "the model and the C++ differ"),
+    # The ABI is a borrow (since 2026-12-13): a number and a window lent for writing, a jar lent for reading.
+    ("as it is: proved, a window and a number lent for writing", "append", lambda work: None, 0, "PROVED append"),
+    ("append drops its test that the bytes fit: the put may pass the end of the window it is lent, and the safety proof fails", "append",
+     replace("sample/borrow/append.h", "  if ( from.size() > to.size() - at ) return false;\n  to.put", "  to.put"), 1, "appendProof.lean"),
+    ("append_number writes each digit one place to the right: the last passes the window's end, and the proof fails",
+     "decimal_digits append_number", replace("sample/borrow/append.h", "to.set( at + digits - 1 - i,", "to.set( at + digits - i,"), 1,
+     "append_numberProof.lean"),
+    ("the generator gives back a lent number as 0, not as it was left: the proofs pass, and the comparison of what is written back fails",
+     "append", borrow_wrong, 1, "the model and the C++ differ"),
+    ("as it is: proved, two jars lent for reading, and pour's claim of them", "fits Jar pour", lambda work: None, 0, "PROVED pour, as"),
+    ("pour fills the second jar for all that is wanted, not what the first left: its claim is false, and fails when run small", "fits Jar pour",
+     replace("sample/borrow/pour.h", "second.roomFor( want - a )", "second.roomFor( want )"), 1,
+     "FAIL: pour: a HOLDS of claims/pour.claims.cpp is not proved: run at small bounds, it is false"),
+    # A write through a window (queue item 45's (j)): part of one window put into another, at a proved offset and length.
+    ("as it is: proved, part of one window put into another at the offset and length a Piece keeps", "Piece", lambda work: None, 0, "PROVED Piece"),
+    ("Piece takes a window one byte short of a whole: a piece may end past its end, and the safety proof fails", "Piece",
+     replace("sample/borrow/piece.h", "    if ( to.size() < WHOLE ) return false;", "    if ( to.size() < WHOLE - 1 ) return false;"), 1, "PieceProof.lean"),
+    ("Piece puts length bytes without testing that from has them: the read may pass from's end, and the safety proof fails", "Piece",
+     replace("sample/borrow/piece.h", "    if ( from.size() < length ) return false;\n", ""), 1, "PieceProof.lean"),
 ]
 
 
@@ -645,6 +749,13 @@ public:
   subarray( Iterator a, uint64_t n ) : first( a ), count( n ) {}
   uint64_t size() const { return count; }
   unsigned char at( uint64_t i ) const { return *( first + i ); }
+  Iterator data( void ) const { return first; }
+};
+template <uint64_t A, typename Iterator> class aligned {
+  Iterator first; uint64_t count;
+public:
+  aligned( Iterator a, uint64_t n ) : first( a ), count( n ) {}
+  uint64_t size() const { return count; }
 };
 }
 """
@@ -672,7 +783,7 @@ bool use( const unsigned char* data, const unsigned char* other, size_t n )
 """
 
 
-def lint(old=None, new=None):
+def lint(old=None, new=None, env=None):
     """lint.py on a small program: a proved class and function under strong/, and one file that uses them."""
     weak, strong = LINT_WEAK, LINT_STRONG
     if old is not None and LINT_STRONG.count(old) == 1 and LINT_WEAK.count(old) == 0:
@@ -689,7 +800,7 @@ def lint(old=None, new=None):
         open(os.path.join(d, "inc", "retain.hpp"), "w").write(LINT_RETAIN)
         open(os.path.join(d, "p", "weak", "use.cc"), "w").write(weak)
         r = subprocess.run([sys.executable, os.path.join(HERE, "lint.py")], capture_output=True, text=True,
-                           env=dict(os.environ, SUBJECT=os.path.join(d, "p"), STRONG="strong", INCLUDE=os.path.join(d, "inc"), LINT_CACHE="off"))
+                           env=dict(os.environ, SUBJECT=os.path.join(d, "p"), STRONG="strong", INCLUDE=os.path.join(d, "inc"), LINT_CACHE="off", **(env or {})))
         return r.returncode, r.stdout + r.stderr
 
 
@@ -847,6 +958,10 @@ def domain_cases():
     case("and with FLAGS that say it (-DBUILT): read, and accepted",
          add("user/built.cc", "#ifndef BUILT\n#error not as built\n#endif\nint built( void ) { return 1; }\n"), 0,
          ["lint: ok"], None, {"FLAGS": "-DBUILT"})
+    case("RULES=\"a domain,a pointer out,an aligned window\": those three: the same thread is not refused",
+         add("user/threads.cc", "#include <thread>\nint shared = 0;\nvoid go( void ) { std::thread t( [] { shared++; } ); t.join(); }\n"), 0,
+         ["lint: ok", "by the rules a domain and a pointer out and an aligned window", "!a thread is started"], None,
+         {"RULES": "a domain,a pointer out,an aligned window"})
     case("RULES of another rule: it will not start",
          None, 1, ["RULES may say only"], None, {"RULES": "one name"})
     case("without a map, the rule is off: accepted, the inside used and all",
@@ -892,8 +1007,8 @@ def lint_cache_cases():
 
 
 def lint_cases():
-    def case(name, old, new, code, expect):
-        got, out = lint(old, new)
+    def case(name, old, new, code, expect, env=None):
+        got, out = lint(old, new, env)
         check("lint: " + name, got == code and all((e[1:] not in out) if e.startswith("!") else (e in out) for e in expect), "(exit %d) %s" % (got, out.strip()[-400:]))
     case("as it is, what is proved is called with arguments that are apart: accepted", None, None, 0,
          ["lint: ok: 3 files", "4 of them of what is under strong/"])
@@ -969,6 +1084,19 @@ def lint_cases():
          ["is what a function gives back"])
     case("a window made outside is said, each place", None, None, 0, ["1 window made by code that is not proved", "weak/use.cc:"])
     named = "bool hand( void ) { unsigned char eight[8] = { 0 }; Eight w( eight, 8 ); %s return handed( w ); }"
+    pointer = make + "\nint c_reads( const unsigned char* p, uint64_t n );\nint out( Eight w ) { return c_reads( w.data(), 8 ); }"
+    case("a window's pointer is taken in a file the program does not name for it: refused (a pointer out)", make, pointer, 1,
+         ["a window's pointer is taken (data()) in a file the program does not name for it", "weak/use.cc:"])
+    case("a window's pointer is taken in the file the program names for it: accepted, and said", make, pointer, 0,
+         ["lint: ok", "1 window pointer taken (data())"], env={"WINDOW_POINTERS": "weak/use.cc"})
+    case("a window's pointer is taken in a file, and another file is named for it: refused", make, pointer, 1,
+         ["a window's pointer is taken (data())"], env={"WINDOW_POINTERS": "weak/other.cc"})
+    aligned = make + "\ntypedef Strong::aligned<16, const unsigned char*> Lined;\nbool lined( Lined w );\n" \
+        "bool hand_lined( void ) { alignas( 16 ) unsigned char sixteen[16] = { 0 }; return lined( Lined( sixteen, 16 ) ); }"
+    case("an aligned window is made in a file the program does not name for it: refused (an aligned window)", make, aligned, 1,
+         ["an aligned window is made in a file the program does not name for it", "weak/use.cc:"])
+    case("an aligned window is made in the file the program names for it: accepted, and said", make, aligned, 0,
+         ["lint: ok", "1 aligned window made"], env={"ALIGNED_MAKERS": "weak/use.cc"})
     case("a window with a name, and nothing changes what it was made from: accepted", make, named % "", 0, ["lint: ok"])
     case("what a window was made from is assigned to while it is in scope: refused", make, named % "eight[0] = 1;", 1,
          ["a window was made of this at line", "and here it is assigned to"])
@@ -1021,6 +1149,122 @@ def lint_cases():
          "struct Ctx;\ninline bool asks( void ) { return retained<Ctx>(); }\ninline bool same_checked(", 1, ["reader.h:", "Ctx is asked for by retained"])
     case("a file that cannot be read whole: refused, and nothing said of it",
          '#include <signal.h>', '#include <signal.h>\n#include "nowhere.h"', 1, ["could not be read whole", "weak/use.cc"])
+
+
+def lean_words():
+    """A C++ name that is a word of Lean's is written escaped (cxxtypes.LEAN_WORDS): a definition named
+    by each, so written, is read by Lean; and seal, written bare, is not (a method named seal, gosh's
+    Session::seal, 2026-12-08)."""
+    sys.path.insert(0, HERE)
+    from cxxtypes import LEAN_WORDS, lean_name
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "Words.lean")
+        open(path, "w").write("".join("def %s (me : Nat) : Nat := me\n" % lean_name(w) for w in sorted(LEAN_WORDS)))
+        r = subprocess.run([LEAN, path], capture_output=True, text=True)
+        check("every word of Lean's listed, escaped, names a definition", r.returncode == 0, r.stdout[-300:] + r.stderr[-300:])
+        open(path, "w").write("def seal (me : Nat) : Nat := me\n")
+        r = subprocess.run([LEAN, path], capture_output=True, text=True)
+        check("seal, bare, names no definition, and it is listed", r.returncode != 0 and "seal" in LEAN_WORDS, r.stdout[-200:])
+
+
+TERMS = """#pragma once
+#include <cstdint>
+#include <utility>
+#include "strong/term.h"
+class A {
+public:
+  A() noexcept { %s }
+  Strong::Term send( const Strong::Term& given ) noexcept { return Strong::seal( key, Strong::pub( count ), given ); }
+%s
+  bool invariant() const { return true; }
+private:
+  Strong::Term key;
+  uint64_t count;
+};
+"""
+TERM_CTOR = "key = Strong::key(); count = 0;"
+
+
+def terms():
+    """A Strong::Term (trusted/term.h) is read as Network.Term, and nothing is done to one but by
+    term.h's functions (Network.Ops): each other way of reaching one is refused, saying so; and a term
+    the constructor leaves unassigned is refused as any field is. (Seen red 2026-12-12: with
+    reader.term_uses answering nothing, each of the first seven was refused, but not as a term, so
+    its message did not say what was wrong; with the constructor's check of what it assigns taken
+    out, the last was read.)"""
+    for name, extra, ctor, expect in [
+            ("a term compared", "  bool same( const Strong::Term& t ) const noexcept { return t == key; }", TERM_CTOR, "a Strong::Term compared"),
+            ("a term's kind()", "  uint64_t k() const noexcept { return key.kind(); }", TERM_CTOR, "`kind`, a Strong::Term's own"),
+            ("a term's n()", "  uint64_t n() const noexcept { return key.n(); }", TERM_CTOR, "`n`, a Strong::Term's own"),
+            ("a term's part()", "  Strong::Term p() const noexcept { return key.part( 0 ); }", TERM_CTOR, "`part`, a Strong::Term's own"),
+            ("Term::make", "  Strong::Term m() const noexcept { return Strong::Term::make( Strong::Term::PUB, 1 ); }", TERM_CTOR, "`make`, a Strong::Term's own"),
+            ("a term's address", "  bool a() const noexcept { const Strong::Term* p = &key; return p != nullptr; }", TERM_CTOR, "the address of a Strong::Term"),
+            ("a term handed to a function not term.h's", "  void s( Strong::Term t ) noexcept { std::swap( key, t ); }", TERM_CTOR, "handed to `swap`"),
+            ("a term the constructor leaves unassigned", "", "count = 0;", "does not assign key")]:
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "A.hpp")
+            open(path, "w").write(TERMS % (ctor, extra))
+            r = subprocess.run([sys.executable, os.path.join(HERE, "prooc.py"), path, "--class", "A", "-o", os.path.join(d, "gen")],
+                               capture_output=True, text=True)
+            check("term: refused: " + name, r.returncode == 2 and expect in r.stderr and not os.path.exists(os.path.join(d, "gen")),
+                  "(exit %d) %s" % (r.returncode, r.stderr.strip()[-200:]))
+    with tempfile.TemporaryDirectory() as d:        # and what is not refused: read as Network.Ops
+        path = os.path.join(d, "A.hpp")
+        open(path, "w").write(TERMS % (TERM_CTOR, ""))
+        r = subprocess.run([sys.executable, os.path.join(HERE, "prooc.py"), path, "--class", "A", "-o", os.path.join(d, "gen")],
+                           capture_output=True, text=True)
+        model = open(os.path.join(d, "gen", "AModel.lean")).read() if r.returncode == 0 else ""
+        check("term: read as Network.Term, each call of term.h's as Network.Ops's",
+              "import Network" in model and "key : Network.Term" in model
+              and "(Network.Ops.«seal» me.key (Network.Ops.pub me.count) «given»)" in model,
+              "(exit %d) %s" % (r.returncode, r.stderr.strip()[-200:]))
+
+
+def exchange_claims_cases():
+    """A claims file of an exchange (model/runs.h) is read by exchange_claims.py, and what it does not
+    read is refused, saying where and why, and nothing is written: each case is the sample's own file
+    (claims/Sender_Receiver.claims.cpp) with one thing changed. And the file as it stands is read."""
+    real = open(os.path.join(HERE, "claims", "Sender_Receiver.claims.cpp")).read()
+    again = """      Receiver r = w.b();
+      r.receive( t );"""
+    for name, old, new, expect in [
+            ("an end changed in a loop, made outside it", "    for ( const Strong::Term& t : w.handed_b() ) {\n" + again,
+             "    Receiver r = w.b();\n    for ( const Strong::Term& t : w.handed_b() ) {\n      r.receive( t );",
+             "changes an end made outside the loop"),
+            ("a method that changes an end, in an expression", "      r.receive( t );\n      HOLDS(",
+             "      HOLDS( r.receive( t ) == Strong::pub( 0 ) );\n      HOLDS(", "a method that is not const"),
+            ("runs of other ends than the file's", "HOLDS( w.sealed_once( Strong::key() ) );", "HOLDS( true );\n  }\n  for ( const Run<Receiver, Sender>& v : runs<Receiver, Sender>() ) {\n    HOLDS( true );",
+             "runs of other ends"),
+            ("a literal whose width nothing says", "HOLDS( w.sealed_once( Strong::key() ) );", "HOLDS( 1 );", "a literal whose width"),
+            ("a term made other than by term.h's functions", "HOLDS( w.sealed_once( Strong::key() ) );",
+             "HOLDS( w.sealed_once( Strong::Term::make( Strong::Term::SECRET, 0 ) ) );", "a call this does not read: of `make`"),
+            ("has( list, t ) of a list not a run's", "HOLDS( w.sealed_once( Strong::key() ) );",
+             "HOLDS( has( std::vector<Strong::Term>(), Strong::key() ) );", "of a list that is not a run's"),
+            ("a run's list outside a loop or has()", "HOLDS( w.sealed_once( Strong::key() ) );",
+             "HOLDS( w.seen().empty() );", "a call this does not read")]:
+        assert real.count(old) == 1, name
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "Sender_Receiver.claims.cpp")
+            open(path, "w").write(real.replace(old, new))
+            for m in ("SenderModel.lean", "ReceiverModel.lean"):
+                shutil.copy(os.path.join(HERE, "gen", m), d)
+            r = subprocess.run([sys.executable, os.path.join(HERE, "exchange_claims.py"), path, "--ends", "Sender", "Receiver",
+                                "-I" + os.path.join(HERE, "model"), "-I" + os.path.join(HERE, "sample"), "-o", d],
+                               capture_output=True, text=True)
+            check("exchange claims: refused: " + name,
+                  r.returncode != 0 and "REFUSED" in r.stderr and expect in r.stderr
+                  and not os.path.exists(os.path.join(d, "Sender_ReceiverClaimsOwed.lean")),
+                  "(exit %d) %s" % (r.returncode, r.stderr.strip()[-200:]))
+    with tempfile.TemporaryDirectory() as d:
+        for m in ("SenderModel.lean", "ReceiverModel.lean"):
+            shutil.copy(os.path.join(HERE, "gen", m), d)
+        r = subprocess.run([sys.executable, os.path.join(HERE, "exchange_claims.py"), os.path.join(HERE, "claims", "Sender_Receiver.claims.cpp"),
+                            "--ends", "Sender", "Receiver", "-I" + os.path.join(HERE, "model"), "-I" + os.path.join(HERE, "sample"), "-o", d],
+                           capture_output=True, text=True)
+        said = open(os.path.join(d, "Sender_ReceiverClaimsOwed.lean")).read() if r.returncode == 0 else ""
+        check("exchange claims: the sample's file read, each claim of every run Network.Reach makes",
+              said.count("Network.Reach Sender_Receiver.sender Sender_Receiver.receiver") == 4 and "«what_is_sent_is_kept»" in said,
+              "(exit %d) %s" % (r.returncode, r.stderr.strip()[-200:]))
 
 
 def fixed_windows():
@@ -1108,6 +1352,61 @@ PROOF( steps_are_at_most_nine )
               "(exit %d) %s" % (r.returncode, out.strip()[-300:]))
 
 
+def window_asks():
+    """A HOLDS may hand a window to a const method (sample/exchange/head.h's same, by
+    claims/Head.claims.cpp): the window is the loop's bytes, as a method changing the object takes
+    it, and Lean takes the statement. Until 2026-12-12 an ask took numbers alone, and the claim
+    was refused."""
+    klass = """#pragma once
+#include <cstdint>
+#include "%s"
+class W {
+public:
+  W() noexcept : n( 0 ) {}
+  void load( Strong::fixed<4> d ) noexcept { n = d.at( 0 ); }
+  uint64_t first( Strong::fixed<4> d ) const noexcept { if ( d.at( 0 ) == n ) { return 1; } return 0; }
+  bool invariant() const { return true; }
+private:
+  uint64_t n;
+};
+""" % os.path.join(HERE, "trusted", "subarray.h")
+    proof = """#include <cstdint>
+#include <vector>
+#include "W.hpp"
+#include "forall.h"
+CLAIM( a_loaded_window_is_first )
+{
+  for ( const std::vector<unsigned char>& b : every_bytes( 4 ) ) {
+    W w;
+    w.load( Strong::fixed<4>( b.data() ) );
+    HOLDS( w.first( Strong::fixed<4>( b.data() ) ) == 1 );
+  }
+}
+"""
+    with tempfile.TemporaryDirectory() as d:
+        open(os.path.join(d, "W.hpp"), "w").write(klass)
+        open(os.path.join(d, "W.claims.cpp"), "w").write(proof)
+        gen, build = os.path.join(d, "gen"), os.path.join(d, "build")
+        os.makedirs(build)
+        steps = [[sys.executable, os.path.join(HERE, "prooc.py"), os.path.join(d, "W.hpp"), "--class", "W", "-o", gen],
+                 [sys.executable, os.path.join(HERE, "claims.py"), os.path.join(d, "W.claims.cpp"), "--class", "W", "--named", "W",
+                  "-I" + d, "-I" + os.path.join(HERE, "model"), "-o", gen]]
+        shutil.copy(os.path.join(HERE, "Prooc.lean"), build)
+        for m in ["Prooc", "WModel", "WClaimsOwed"]:
+            src = os.path.join("build", "Prooc.lean") if m == "Prooc" else os.path.join("gen", m + ".lean")
+            steps.append([LEAN, "-o", os.path.join("build", m + ".olean"), src])
+        out = ""
+        for step in steps:
+            r = subprocess.run(step, capture_output=True, text=True, cwd=d, env=dict(os.environ, LEAN_PATH="build"))
+            out = r.stdout + r.stderr
+            if r.returncode != 0:
+                break
+        said = open(os.path.join(gen, "WClaimsOwed.lean")).read() if os.path.exists(os.path.join(gen, "WClaimsOwed.lean")) else ""
+        check("a window handed to a const method, in a HOLDS: the loop's bytes, and Lean takes the statement",
+              r.returncode == 0 and re.search(r"W\.first \w+ \(b\) = some", said) is not None,
+              "(exit %d) %s" % (r.returncode, out.strip()[-300:]))
+
+
 if os.environ.get("ONLY") == "ingress":     # (while working: the ingress rule's cases alone)
     ingress_cases()
     RED = []
@@ -1115,8 +1414,12 @@ elif len(sys.argv) > 1:      # only the red cases whose names have one of these 
     RED = [c for c in RED if any(w in c[0] for w in sys.argv[1:])]
 else:
     refusals()
+    lean_words()
     fixed_windows()
+    terms()
+    exchange_claims_cases()
     looping_asks()
+    window_asks()
     ingress_cases()
     lint_cases()
     lint_cache_cases()

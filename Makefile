@@ -2,6 +2,7 @@
 # make test   build it and run the tests
 # make counterexamples   the inputs that broke the rules, each run (tests/counterexamples.cpp)
 # make proofs   compile, lint and prove every domain (tools/proofs.sh; needs Lean and libclang)
+# make borrow-kept   a borrow kept is refused: vend made to keep the credit it is lent (tests/borrow-kept.sh)
 # make safe   build it with the sanitizers watching memory and arithmetic, and shake it: random
 #             commands from ten seeds. Prints "safe: PASS" when nothing was caught.
 CXX ?= c++
@@ -32,4 +33,7 @@ counterexamples: build/counterexamples
 proofs:
 	sh tools/proofs.sh
 
-.PHONY: test safe counterexamples proofs
+borrow-kept:
+	sh tests/borrow-kept.sh
+
+.PHONY: test safe counterexamples proofs borrow-kept
