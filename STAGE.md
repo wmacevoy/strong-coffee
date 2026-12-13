@@ -18,6 +18,8 @@ That is a **Claim-Boundary Domain**, "domain" for short.
 
 - **The vocabulary** is the few words the claims use, each with one meaning: *balance*, *price*, *change*.
 - **The ABI**, its boundary, is what the C++ declares: each public method, what it takes and what it gives back.
+  What it takes is a value, or a borrow (`const T&`, `T&`) lent for that one call and kept by no one
+  after it (`3-domains`); here every call takes and gives numbers, as the machine has its parts.
 - **The claims** say what holds. They speak only through the ABI, never of a field:
   - the **invariant**, true of every value between calls (`invariant()`);
   - a **law**, between methods, over every value that keeps the invariant. For example: after
@@ -118,8 +120,9 @@ What is **not** proved: that the edge prints the right words, and that it hands 
 price for a slot. Those are tested.
 
 `tools/prover` is a copy of the prover of the project `strong-domains` (formerly
-strong-domain-driven-design), from its main at 62a1323, which has the collections (its item 45
-(f)), reads REQUIREMENTS_v5's rule, and makes its prelude and audit once. So since 2026-12-07 no
+strong-domain-driven-design), from its branch `batch-borrow` at 88f264a (its main at 0a97369, and
+the ABI's borrow read), which has the collections (its item 45 (f)), reads REQUIREMENTS_v5's rule,
+and makes its prelude and audit once. So since 2026-12-07 no
 stage has `_checked`: each domain has one ABI, which every caller uses, and each entry says what it
 may throw. Here that is `noexcept` everywhere: a refused coin or a drink that cannot be made is an
 answer, not a throw.

@@ -31,7 +31,25 @@ PRELUDE = ["#include <cstddef>", "#include <cstdint>", "#include <cstring>", "",
            "#else", "#define PROOC_INSIDE( c )", "#endif",
            "namespace Strong { template <typename Iterator, typename Of = void> class subarray { Iterator first; uint64_t count; public: "
            "subarray( Iterator a, uint64_t n ) : first( a ), count( n ) {} uint64_t size() const { return count; } "
-           "typename std::iterator_traits<Iterator>::value_type at( uint64_t i ) const { PROOC_INSIDE( i < count ); return *( first + i ); } }; }",
+           # data(): where they begin, for the comparison's stand-in of a function outside handed a window it writes
+           "Iterator data() const { return first; } "
+           "typename std::iterator_traits<Iterator>::value_type at( uint64_t i ) const { PROOC_INSIDE( i < count ); return *( first + i ); } "
+           # copy( to, i, n ): n of them from the i-th, as memcpy; read as memcpy from the view (reader.window_copy)
+           "void copy( void* to, uint64_t i, uint64_t n ) const { PROOC_INSIDE( i <= count && n <= count - i ); "
+           "std::memcpy( to, &*( first + i ), n * sizeof( typename std::iterator_traits<Iterator>::value_type ) ); } "
+           # sub( i, n ): n of them from the i-th, a window of their own; read as a view handed on (reader.window_arg)
+           "subarray sub( uint64_t i, uint64_t n ) const { PROOC_INSIDE( i <= count && n <= count - i ); "
+           "return subarray( first + i, n ); } "
+           # set( i, x ) and put( i, from ): a window lent for writing, written; read as Prooc.Bytes.write and put (reader.window_write)
+           "void set( uint64_t i, typename std::iterator_traits<Iterator>::value_type x ) const { PROOC_INSIDE( i < count ); *( first + i ) = x; } "
+           "template <typename F, typename O> void put( uint64_t i, const subarray<F, O>& from ) const { "
+           "PROOC_INSIDE( i <= count && from.size() <= count - i ); if ( from.size() != 0 ) std::memmove( &*( first + i ), &*from.data(), "
+           "from.size() * sizeof( typename std::iterator_traits<Iterator>::value_type ) ); } }; }",
+           # Strong::aligned<A, Iterator, Of>( a, n ): a subarray said to begin at a multiple of A (the lint's
+           # rule an aligned window keeps where one is made). Handed to what is outside the program, read as
+           # a window made there (reader.window_made); its alignment is not modelled.
+           "namespace Strong { template <uint64_t A, typename Iterator, typename Of = void> class aligned { Iterator first; uint64_t count; public: "
+           "aligned( Iterator a, uint64_t n ) : first( a ), count( n ) {} uint64_t size() const { return count; } }; }",
            # Strong::fixed<N, Of>( a ): the N bytes from a. The byte view too, of N bytes by its type: read at
            # an index written out below N, which the reader checks, so a read of one cannot fail.
            "namespace Strong { template <uint64_t N, typename Of = void> class fixed { const unsigned char* first; public: "
@@ -41,6 +59,10 @@ PRELUDE = ["#include <cstddef>", "#include <cstdint>", "#include <cstring>", "",
            # words (prooc.throws_in); to the compiler here it is noexcept( false ).
            "#ifndef THROWS", "#define THROWS( ... ) noexcept( false )", "#endif",
            "#ifndef STRONG_CHECK", "#define STRONG_CHECK( condition, from ) prooc_pre( condition )", "#endif", ""]
+
+
+TERM_H = os.path.join(os.path.dirname(os.path.abspath(__file__)), "trusted", "term.h")
+TERM_INCLUDE = re.compile(r'^\s*#\s*include\s*["<](?:[^">]*/)?term\.h[">]', re.M)     # a file that includes a term.h
 
 
 def with_pre(index, here, text, flags):
@@ -177,7 +199,10 @@ def subject_text(index, path, name, std, builtin, function=False, uses=(), needs
     around it. The file is parsed here only to find where the class begins and ends: it need not
     compile alone (its other includes may be missing). Everything that is owed is then read from
     this text, which must compile alone, with no error."""
-    tu = index.parse(path, args=["-x", "c++", "-std=" + std] + builtin + PRE_FLAGS, options=0x200)     # keep going past errors
+    # (with where its includes are, under SUBJECT: a function that takes a window is not found by its
+    # declaration where the window's header is not)
+    include = [("-I" + os.environ["SUBJECT"])] if os.environ.get("SUBJECT") else []
+    tu = index.parse(path, args=["-x", "c++", "-std=" + std] + builtin + include + PRE_FLAGS, options=0x200)     # keep going past errors
     here = os.path.abspath(path)
     found = [(c, sp) for c, sp in find_class(tu.cursor, name, function=function)
              if c.location.file and os.path.abspath(c.location.file.name) == here]
@@ -189,6 +214,12 @@ def subject_text(index, path, name, std, builtin, function=False, uses=(), needs
     lines = "lines %d to %d of %s" % (c.extent.start.line, c.extent.end.line, os.path.basename(path))
     out = ["/* GENERATED by prover/prooc.py: %s %s, %s, as it stands there. */" % ("function" if function else "class", name, lines)] + PRELUDE
     name = c.spelling
+    if not alone and TERM_INCLUDE.search(data.decode("utf-8", "replace")):
+        # A Strong::Term (trusted/term.h): the prover's own text of it, whatever copy the file includes,
+        # so that what the reader takes for a Term and its functions is that text and nothing else.
+        trusted = open(TERM_H, encoding="utf-8").read().rstrip("\n").split("\n")
+        OPTIONS["term"] = (len(out) + 1, len(out) + len(trusted))      # its lines in the text read
+        out += trusted
     out += [] if alone else ['#include "%s"' % os.path.abspath(f) for f in OPTIONS.get("includes", [])]     # headers it is written with: compiled, not read
     brought = set()     # the names a class it uses brings (its own needs), each written once, with the first that needs it
     for upath, uname in uses:      # the classes it takes as parameters, each as it stands, before it; and the functions it calls
@@ -200,7 +231,8 @@ def subject_text(index, path, name, std, builtin, function=False, uses=(), needs
     for npath, nname in [n for n in dict.fromkeys(needs) if n not in brought]:     # and the names it is written with, each as it stands, once (a class it uses brought its own)
         out += needed_text(index, npath, nname, std, builtin)
     for oname, o in ([] if alone or name in OPTIONS["buffers"] else OPTIONS["outside"].items()):     # the functions outside, declared
-        out += needed_text(index, o["file"], oname, std, builtin, kinds=(CK.FUNCTION_DECL,))
+        if o["of"] is None:     # (a method of what a field holds: its class is declared by `needs` or `includes`)
+            out += needed_text(index, o["file"], oname, std, builtin, kinds=(CK.FUNCTION_DECL,))
     for bpath, bname in ([] if alone or name in OPTIONS["buffers"] else OPTIONS.get("buffer_files", [])):     # and its buffers' types, as they stand: not read, only compiled
         btext = subject_text(index, bpath, bname, std, builtin)[0]
         out += btext.split("\n")[1 + len(PRELUDE):]
@@ -260,7 +292,9 @@ def file_scope(cursor, here, spaces_allowed):
     for c in cursor.get_children():
         if not c.location.file or os.path.abspath(c.location.file.name) != here:
             continue
-        if c.kind == CK.CLASS_TEMPLATE and c.spelling in ("subarray", "fixed") and c.semantic_parent.spelling == "Strong":
+        if OPTIONS.get("term") and OPTIONS["term"][0] <= c.location.line <= OPTIONS["term"][1]:
+            continue        # trusted/term.h, as subject_text wrote it: Network.Term and Network.Ops, not a class read here
+        if c.kind == CK.CLASS_TEMPLATE and c.spelling in ("subarray", "fixed", "aligned") and c.semantic_parent.spelling == "Strong":
             continue        # the windows on an array (PRELUDE): the byte view, not a class read here
         if c.kind in (CK.CXX_METHOD, CK.CONSTRUCTOR) and c.semantic_parent is not None and c.semantic_parent.kind == CK.CLASS_DECL:
             continue        # a method of a class here, defined outside it (`defined FILE`): read with its class
