@@ -50,7 +50,7 @@ int main()
         printf( "no such slot\n" );
         continue;
       }
-      switch ( Strong::vend( credit.getBalance(), prices[a], rack.left( a ), tank.getLevel() ) ) {
+      switch ( Strong::vend( credit, prices[a], rack, a, tank ) ) {
         case 0:
           rack.take( a );
           tank.draw( 250 );

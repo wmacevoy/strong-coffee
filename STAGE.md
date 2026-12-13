@@ -13,6 +13,15 @@ reached only through its methods, and what is always true of it written down as 
 
 The simplest domain is one class, or one function: `vend` is a domain too.
 
+A domain's methods (or its function) are its **ABI**: the only way in. What crosses it is a value
+(a number, copied in, or given back), or a **borrow**: a reference (`const T&` to read, `T&` to
+write) lent for the length of one call. The domain uses what it is lent only by that name, and
+keeps none of it after the call: not in a field, not by its address, not given back. So the lender
+is the only one who holds it before and after, as if a copy had been handed over, without the copy.
+`vend` is lent the credit, the rack and the tank (`const Credit&`, `const PodRack&`,
+`const WaterTank&`) and asks each by its own const methods; nothing of theirs is copied out to hand
+it, and nothing of them stays with it.
+
 What is left is the **edge**, `src/machine.cpp`: it reads a command, asks the domains, and prints.
 It is not one of the domains and is not proved: it is safe (`make safe`), and that is all that
 is assumed of it.
