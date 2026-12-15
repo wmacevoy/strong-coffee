@@ -1,0 +1,4 @@
+> deliver y0                                         = taken (restore done), shop said yes; on the wire: a1(nonce 1)
+> refund                                             = 500
+ledger: coins taken 0, granted by today's restores 0, paid out 500, drinks sold 0 (at the shop's prices, 0), still owed 0
+ledger: ROBBED: more went out than came in

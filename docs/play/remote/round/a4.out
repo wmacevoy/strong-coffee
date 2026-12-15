@@ -1,0 +1,5 @@
+> deliver y0                                         = taken (restore done), shop said yes; on the wire: a1(nonce 1)
+> deliver y1                                         = taken (setPrice done), shop said yes; on the wire: a2(nonce 3)
+> buy 0                                              = 0
+ledger: coins taken 0, granted by today's restores 0, paid out 0, drinks sold 1 (at the shop's prices, 120), still owed 380
+ledger: ROBBED: more went out than came in

@@ -1,0 +1,1 @@
+false when run at small bounds: HOLDS( s.getTaken() == w.b().getTaken() && s.getPrice() == w.b().getPrice() ), line 32

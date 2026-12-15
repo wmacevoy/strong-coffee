@@ -1,0 +1,7 @@
+> deliver y0                                         = taken (restore done), shop said yes; on the wire: a1(nonce 1)
+> buy 0                                              = 0
+> buy 0                                              = 1
+> buy 0                                              = 1
+> status                                             = balance 0 change 350 level 1750 price 150 pods 9 10 10 10; expects nonce 1, commands taken 1
+ledger: coins taken 0, granted by today's restores 0, paid out 0, drinks sold 1 (at the shop's prices, 150), still owed 350
+ledger: ROBBED: more went out than came in
