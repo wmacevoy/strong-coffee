@@ -101,6 +101,16 @@ public:
     return true;
   }
 
+  /* Whether a save would be taken by restore, asked without changing anything (the claudepod
+     play: a whole that has this machine as a part asks it before changing any part). */
+  bool fits( uint32_t balance, uint32_t p0, uint32_t p1, uint32_t p2, uint32_t p3, uint32_t level, uint32_t owed ) const noexcept
+  {
+    if ( !credit.fits( balance ) ) return false;
+    if ( !rack.fits( p0, p1, p2, p3 ) ) return false;
+    if ( !tank.fits( level ) ) return false;
+    return owed <= OWED - balance;
+  }
+
   uint32_t getChange() const noexcept { return change; }
   uint32_t getBalance() const noexcept { return credit.getBalance(); }
   uint32_t podsIn( uint32_t slot ) const noexcept { return rack.podsIn( slot ); }

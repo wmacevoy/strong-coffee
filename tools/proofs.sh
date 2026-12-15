@@ -30,7 +30,7 @@ export LEAN PYTHON
 CC=${CC:-cc}; CXX=${CXX:-c++}; export CC CXX
 
 # Each domain, in the order it is proved.
-ALL="Credit PodRack WaterTank Machine Line"
+ALL="Credit PodRack WaterTank Machine Pod Station Line"
 EACH=; [ "$1" != --each ] || { EACH=1; shift; }
 DOMAINS=${*:-$ALL}
 mkdir -p build; FOUND=$PWD/build/found.txt; : > "$FOUND"

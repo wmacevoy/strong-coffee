@@ -1,0 +1,7 @@
+coin 100
+coin 100
+buy 4294967296
+restock 1 4294967295
+restore 1000 10 10 10 10 2000 0
+buy 0 0
+refund

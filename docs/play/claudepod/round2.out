@@ -1,0 +1,11 @@
+> restore 1 10 10 10 10 2000 4294967295    = false
+> getChange                                = 0
+> status                                   = balance 0 change 0 level 2000 pods 10 10 10 10
+> restore 1000 10 10 10 10 2000 0          = true
+> refund                                   = 1000
+> buy 0 0                                  = 0
+> status                                   = balance 0 change 0 level 1750 pods 9 10 10 10
+> restock 1 4294967295                     = false
+> podsIn 1                                 = 10
+> podsIn 4294967296                        = 9
+> podsIn 4                                 = 0

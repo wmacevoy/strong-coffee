@@ -285,13 +285,19 @@ theorem getChange_same : ∀ (me : Machine) (me' : Machine) (r : BitVec 32), Mac
   intro me me' r h
   simp [Machine.getChange] at h; exact h.1.symm
 
+-- fits (the claudepod play): drafted, by unfolding the parts (so not sealed)
+theorem fits_safe : ∀ (me : Machine) (balance : BitVec 32) (p0 : BitVec 32) (p1 : BitVec 32) (p2 : BitVec 32) (p3 : BitVec 32) (level : BitVec 32) (owed : BitVec 32), Machine.Inv me → (Machine.fits me balance p0 p1 p2 p3 level owed).isSome := by
+  intros; simp_all [Machine.Inv, Machine.raw, Machine.new, Machine.insert, Machine.buy, Machine.takeChange, Machine.refund, Machine.restock, Machine.fill, Machine.restore, Machine.fits, Machine.getChange, Machine.getBalance, Machine.podsIn, Machine.getLevel, Credit.Inv, Credit.raw, Credit.new, Credit.insert, Credit.getBalance, Credit.pay, Credit.refund, Credit.fits, Credit.restore, PodRack.Inv, PodRack.raw, PodRack.new, PodRack.podsIn, PodRack.take, PodRack.restock, PodRack.fits, PodRack.restore, WaterTank.Inv, WaterTank.raw, WaterTank.new, WaterTank.getLevel, WaterTank.fill, WaterTank.draw, WaterTank.fits, WaterTank.restore, Prooc.get, Prooc.set, Prooc.shl, Prooc.shr, Prooc.div, Prooc.mod, Prooc.sadd, Prooc.ssub, Prooc.copyIn, Prooc.copyOwn, Prooc.bytesOf, Prooc.fill, Prooc.Bytes.read, Prooc.Bytes.sub, Prooc.Bytes.ofArray, Prooc.span, Prooc.outside, Prooc.pick, Prooc.Bytes.size_toNat, Prooc.Bytes.size_eq, BitVec.lt_def, BitVec.le_def] <;> (try split) <;> (try split at *) <;> grind
+
+theorem fits_same : ∀ (me : Machine) (balance : BitVec 32) (p0 : BitVec 32) (p1 : BitVec 32) (p2 : BitVec 32) (p3 : BitVec 32) (level : BitVec 32) (owed : BitVec 32) (me' : Machine) (r : BitVec 8), Machine.fits me balance p0 p1 p2 p3 level owed = some (me', r) → me' = me := by
+  intros; simp_all [Machine.Inv, Machine.raw, Machine.new, Machine.insert, Machine.buy, Machine.takeChange, Machine.refund, Machine.restock, Machine.fill, Machine.restore, Machine.fits, Machine.getChange, Machine.getBalance, Machine.podsIn, Machine.getLevel, Credit.Inv, Credit.raw, Credit.new, Credit.insert, Credit.getBalance, Credit.pay, Credit.refund, Credit.fits, Credit.restore, PodRack.Inv, PodRack.raw, PodRack.new, PodRack.podsIn, PodRack.take, PodRack.restock, PodRack.fits, PodRack.restore, WaterTank.Inv, WaterTank.raw, WaterTank.new, WaterTank.getLevel, WaterTank.fill, WaterTank.draw, WaterTank.fits, WaterTank.restore, Prooc.get, Prooc.set, Prooc.shl, Prooc.shr, Prooc.div, Prooc.mod, Prooc.sadd, Prooc.ssub, Prooc.copyIn, Prooc.copyOwn, Prooc.bytesOf, Prooc.fill, Prooc.Bytes.read, Prooc.Bytes.sub, Prooc.Bytes.ofArray, Prooc.span, Prooc.outside, Prooc.pick, Prooc.Bytes.size_toNat, Prooc.Bytes.size_eq, BitVec.lt_def, BitVec.le_def, Prooc.copied, Prooc.filled, Prooc.copiedOwn] <;> (try split) <;> (try split at *) <;> grind
 theorem owed : Machine.Owed :=
   { new_safe, new_inv, insert_safe, insert_inv, buy_safe, buy_inv,
     takeChange_safe, takeChange_inv, refund_safe, refund_inv,
     restock_safe, restock_inv, fill_safe, fill_inv,
     getBalance_safe, getBalance_same, podsIn_safe, podsIn_same,
     getLevel_safe, getLevel_same,
-    restore_safe, restore_inv, getChange_safe, getChange_same }
+    restore_safe, restore_inv, fits_safe, fits_same, getChange_safe, getChange_same }
 
 end Proof
 

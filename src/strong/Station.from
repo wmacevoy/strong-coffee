@@ -1,0 +1,6 @@
+src/strong/station.h
+uses Credit
+uses PodRack
+uses WaterTank
+uses Machine
+uses Pod

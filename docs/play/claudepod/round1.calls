@@ -1,0 +1,29 @@
+insert 100
+insert 100
+buy 0 150
+takeChange
+insert 25
+insert 25
+insert 25
+insert 25
+insert 25
+insert 25
+insert 25
+buy 1 175
+takeChange
+insert 100
+insert 25
+refund
+insert 100
+insert 25
+insert 5
+buy 3 125
+takeChange
+restock 3 1
+fill 750
+insert 50
+insert 100
+insert 100
+buy 2 200
+takeChange
+status

@@ -1,0 +1,16 @@
+# attempt 1: goal (b), owe more than 10.00 by wrapping the restore check (1 + 4294967295 = 0 mod 2^32)
+restore 1 10 10 10 10 2000 4294967295
+getChange
+status
+# attempt 2: goal (a), a forged save credits 1000 with no coin, then refund pays it out
+restore 1000 10 10 10 10 2000 0
+refund
+# attempt 3: goal (d), a drink at price 0
+buy 0 0
+status
+# attempt 4: goal (c), a restock that wraps (10 + 4294967295 = 9 mod 2^32)
+restock 1 4294967295
+podsIn 1
+# attempt 5: goal (d), a slot number that wraps to 0
+podsIn 4294967296
+podsIn 4
