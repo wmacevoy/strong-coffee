@@ -1,0 +1,8 @@
+> setPrice 1 1                                       = false
+> getPrice                                           = 150
+> restock 1 0 5                                      = false
+> podsIn 0                                           = 10
+> fill 1 1000                                        = false
+> getLevel                                           = 2000
+ledger: coins taken 0, paid out 0, drinks sold 0 (at the shop's prices, 0), still owed 0
+ledger: nothing came from nowhere

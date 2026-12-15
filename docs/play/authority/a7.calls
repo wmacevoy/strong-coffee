@@ -1,0 +1,6 @@
+setPrice 1 1
+getPrice
+restock 1 0 5
+podsIn 0
+fill 1 1000
+getLevel

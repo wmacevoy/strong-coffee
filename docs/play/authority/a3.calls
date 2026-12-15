@@ -1,0 +1,17 @@
+insert 100
+insert 100
+insert 100
+insert 100
+insert 100
+insert 100
+insert 100
+insert 100
+insert 100
+insert 100
+insert 5
+getBalance
+buy 0
+getChange
+insert 100
+insert 100
+refund

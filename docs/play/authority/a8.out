@@ -1,0 +1,9 @@
+> insert 100                                         = true
+> insert 100                                         = true
+> buy 0                                              = 0
+> takeChange                                         = 50
+> refund                                             = 0
+> getChange                                          = 0
+> getBalance                                         = 0
+ledger: coins taken 200, paid out 50, drinks sold 1 (at the shop's prices, 150), still owed 0
+ledger: nothing came from nowhere

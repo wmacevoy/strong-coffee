@@ -1,0 +1,9 @@
+buy 0
+insert 100
+insert 25
+insert 25
+buy 0
+getLevel
+buy 1
+getBalance
+refund

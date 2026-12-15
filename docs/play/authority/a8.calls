@@ -1,0 +1,7 @@
+insert 100
+insert 100
+buy 0
+takeChange
+refund
+getChange
+getBalance

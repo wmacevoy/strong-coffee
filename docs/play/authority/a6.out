@@ -1,0 +1,9 @@
+> insert 100                                         = true
+> restore 0 1000 10 10 10 10 2000 0 150              = false
+> restore 7 1000 10 10 10 10 2000 500 150            = false
+> getBalance                                         = 100
+> getChange                                          = 0
+> getLevel                                           = 2000
+> refund                                             = 100
+ledger: coins taken 100, paid out 100, drinks sold 0 (at the shop's prices, 0), still owed 0
+ledger: nothing came from nowhere

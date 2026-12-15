@@ -1,0 +1,5 @@
+> install 1                                          = false
+> install 0                                          = false
+> install 12345                                      = false
+ledger: coins taken 0, paid out 0, drinks sold 0 (at the shop's prices, 0), still owed 0
+ledger: nothing came from nowhere

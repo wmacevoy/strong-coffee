@@ -1,0 +1,6 @@
+> insert 100                                         = true
+> insert 25                                          = true
+> buy 0                                              = 1
+> refund                                             = 125
+ledger: coins taken 125, paid out 125, drinks sold 0 (at the shop's prices, 0), still owed 0
+ledger: nothing came from nowhere
