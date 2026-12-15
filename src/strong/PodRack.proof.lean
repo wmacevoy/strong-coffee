@@ -83,10 +83,22 @@ theorem restock_inv : ∀ (me : PodRack) (slot pods : BitVec 32) (me' : PodRack)
       simp only [Inv] at hinv ⊢
       rcases hcases with rfl | rfl | rfl | rfl <;> simp at hfit ⊢ <;> bv_omega
 
+theorem fits_safe : ∀ (me : PodRack) (p0 : BitVec 32) (p1 : BitVec 32) (p2 : BitVec 32) (p3 : BitVec 32), PodRack.Inv me → (PodRack.fits me p0 p1 p2 p3).isSome := by
+  intros; simp_all [PodRack.Inv, PodRack.raw, PodRack.new, PodRack.podsIn, PodRack.take, PodRack.restock, PodRack.fits, PodRack.restore, Prooc.get, Prooc.set, Prooc.shl, Prooc.shr, Prooc.div, Prooc.mod, Prooc.sadd, Prooc.ssub, Prooc.copyIn, Prooc.copyOwn, Prooc.bytesOf, Prooc.fill, Prooc.Bytes.read, Prooc.Bytes.sub, Prooc.Bytes.ofArray, Prooc.span, Prooc.outside, Prooc.pick, Prooc.Bytes.size_toNat, Prooc.Bytes.size_eq, BitVec.lt_def, BitVec.le_def] <;> (try split) <;> (try split at *) <;> grind
+
+theorem fits_same : ∀ (me : PodRack) (p0 : BitVec 32) (p1 : BitVec 32) (p2 : BitVec 32) (p3 : BitVec 32) (me' : PodRack) (r : BitVec 8), PodRack.fits me p0 p1 p2 p3 = some (me', r) → me' = me := by
+  intros; simp_all [PodRack.Inv, PodRack.raw, PodRack.new, PodRack.podsIn, PodRack.take, PodRack.restock, PodRack.fits, PodRack.restore, Prooc.get, Prooc.set, Prooc.shl, Prooc.shr, Prooc.div, Prooc.mod, Prooc.sadd, Prooc.ssub, Prooc.copyIn, Prooc.copyOwn, Prooc.bytesOf, Prooc.fill, Prooc.Bytes.read, Prooc.Bytes.sub, Prooc.Bytes.ofArray, Prooc.span, Prooc.outside, Prooc.pick, Prooc.Bytes.size_toNat, Prooc.Bytes.size_eq, BitVec.lt_def, BitVec.le_def, Prooc.copied, Prooc.filled, Prooc.copiedOwn] <;> (try split) <;> (try split at *) <;> grind
+
+theorem restore_safe : ∀ (me : PodRack) (p0 : BitVec 32) (p1 : BitVec 32) (p2 : BitVec 32) (p3 : BitVec 32), PodRack.Inv me → (PodRack.restore me p0 p1 p2 p3).isSome := by
+  intros; simp_all [PodRack.Inv, PodRack.raw, PodRack.new, PodRack.podsIn, PodRack.take, PodRack.restock, PodRack.fits, PodRack.restore, Prooc.get, Prooc.set, Prooc.shl, Prooc.shr, Prooc.div, Prooc.mod, Prooc.sadd, Prooc.ssub, Prooc.copyIn, Prooc.copyOwn, Prooc.bytesOf, Prooc.fill, Prooc.Bytes.read, Prooc.Bytes.sub, Prooc.Bytes.ofArray, Prooc.span, Prooc.outside, Prooc.pick, Prooc.Bytes.size_toNat, Prooc.Bytes.size_eq, BitVec.lt_def, BitVec.le_def] <;> (try split) <;> (try split at *) <;> grind
+
+theorem restore_inv : ∀ (me : PodRack) (p0 : BitVec 32) (p1 : BitVec 32) (p2 : BitVec 32) (p3 : BitVec 32) (me' : PodRack) (r : BitVec 8), PodRack.Inv me → PodRack.restore me p0 p1 p2 p3 = some (me', r) → PodRack.Inv me' := by
+  intros; simp_all [PodRack.Inv, PodRack.raw, PodRack.new, PodRack.podsIn, PodRack.take, PodRack.restock, PodRack.fits, PodRack.restore, Prooc.get, Prooc.set, Prooc.shl, Prooc.shr, Prooc.div, Prooc.mod, Prooc.sadd, Prooc.ssub, Prooc.copyIn, Prooc.copyOwn, Prooc.bytesOf, Prooc.fill, Prooc.Bytes.read, Prooc.Bytes.sub, Prooc.Bytes.ofArray, Prooc.span, Prooc.outside, Prooc.pick, Prooc.Bytes.size_toNat, Prooc.Bytes.size_eq, BitVec.lt_def, BitVec.le_def, Prooc.copied, Prooc.filled, Prooc.copiedOwn] <;> (try split) <;> (try split at *) <;> grind
+
 /-- Everything owed. -/
 theorem owed : PodRack.Owed :=
   { new_safe, new_inv, podsIn_safe, podsIn_same, take_safe, take_inv,
-    restock_safe, restock_inv }
+    restock_safe, restock_inv, fits_safe, fits_same, restore_safe, restore_inv }
 
 end Proof
 
@@ -141,6 +153,31 @@ theorem restock (r : PodRack) (s p : BitVec 32) : Inv r → ∃ r' x, PodRack.re
       have hcases : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 := by omega
       simp only [Inv] at h ⊢
       rcases hcases with rfl | rfl | rfl | rfl <;> simp at f ⊢ <;> bv_omega
+
+/-- Counts are asked of before they are restored: asking changes nothing. -/
+theorem fits (r : PodRack) (p0 p1 p2 p3 : BitVec 32) : ∃ x, PodRack.fits r p0 p1 p2 p3 = some (r, x) := by
+  intros; simp_all [PodRack.Inv, PodRack.raw, PodRack.new, PodRack.podsIn, PodRack.take, PodRack.restock, PodRack.fits, PodRack.restore, Prooc.get, Prooc.set, Prooc.shl, Prooc.shr, Prooc.div, Prooc.mod, Prooc.sadd, Prooc.ssub, Prooc.copyIn, Prooc.copyOwn, Prooc.bytesOf, Prooc.fill, Prooc.Bytes.read, Prooc.Bytes.sub, Prooc.Bytes.ofArray, Prooc.span, Prooc.outside, Prooc.pick, Prooc.Bytes.size_toNat, Prooc.Bytes.size_eq, BitVec.lt_def, BitVec.le_def, Prooc.copied, Prooc.filled, Prooc.copiedOwn] <;> (try split) <;> (try split at *) <;> grind
+
+/-- Counts that fit are restored: the rack keeps its rule and each slot holds its count. -/
+theorem restore (r : PodRack) (p0 p1 p2 p3 : BitVec 32) (x : BitVec 8) : Inv r → PodRack.fits r p0 p1 p2 p3 = some (r, x) → x ≠ 0#8 →
+    ∃ r' y, PodRack.restore r p0 p1 p2 p3 = some (r', y) ∧ Inv r' ∧
+      PodRack.podsIn r' 0#32 = some (r', p0) ∧ PodRack.podsIn r' 1#32 = some (r', p1) ∧
+      PodRack.podsIn r' 2#32 = some (r', p2) ∧ PodRack.podsIn r' 3#32 = some (r', p3) := by
+  intros; simp_all [PodRack.Inv, PodRack.raw, PodRack.new, PodRack.podsIn, PodRack.take, PodRack.restock, PodRack.fits, PodRack.restore, Prooc.get, Prooc.set, Prooc.shl, Prooc.shr, Prooc.div, Prooc.mod, Prooc.sadd, Prooc.ssub, Prooc.copyIn, Prooc.copyOwn, Prooc.bytesOf, Prooc.fill, Prooc.Bytes.read, Prooc.Bytes.sub, Prooc.Bytes.ofArray, Prooc.span, Prooc.outside, Prooc.pick, Prooc.Bytes.size_toNat, Prooc.Bytes.size_eq, BitVec.lt_def, BitVec.le_def, Prooc.copied, Prooc.filled, Prooc.copiedOwn] <;> (try split) <;> (try split at *) <;> grind
+
+/-- Every saved set of counts fits. -/
+theorem fits_saved (r q : PodRack) (p0 p1 p2 p3 : BitVec 32) : Inv r →
+    PodRack.podsIn r 0#32 = some (r, p0) → PodRack.podsIn r 1#32 = some (r, p1) →
+    PodRack.podsIn r 2#32 = some (r, p2) → PodRack.podsIn r 3#32 = some (r, p3) →
+    ∃ x, PodRack.fits q p0 p1 p2 p3 = some (q, x) ∧ x ≠ 0#8 := by
+  intros; simp_all [PodRack.Inv, PodRack.raw, PodRack.new, PodRack.podsIn, PodRack.take, PodRack.restock, PodRack.fits, PodRack.restore, Prooc.get, Prooc.set, Prooc.shl, Prooc.shr, Prooc.div, Prooc.mod, Prooc.sadd, Prooc.ssub, Prooc.copyIn, Prooc.copyOwn, Prooc.bytesOf, Prooc.fill, Prooc.Bytes.read, Prooc.Bytes.sub, Prooc.Bytes.ofArray, Prooc.span, Prooc.outside, Prooc.pick, Prooc.Bytes.size_toNat, Prooc.Bytes.size_eq, BitVec.lt_def, BitVec.le_def, Prooc.copied, Prooc.filled, Prooc.copiedOwn] <;> (try split) <;> (try split at *) <;> grind
+
+
+/-- What fits is said in numbers: at most 10 in each slot. -/
+theorem fits_is (r : PodRack) (p0 p1 p2 p3 : BitVec 32) : PodRack.fits r p0 p1 p2 p3 =
+    some (r, if p0 ≤ 10#32 ∧ p1 ≤ 10#32 ∧ p2 ≤ 10#32 ∧ p3 ≤ 10#32 then 1#8 else 0#8) := by
+  intros; simp_all [PodRack.Inv, PodRack.raw, PodRack.new, PodRack.podsIn, PodRack.take, PodRack.restock, PodRack.fits, PodRack.restore, Prooc.get, Prooc.set, Prooc.shl, Prooc.shr, Prooc.div, Prooc.mod, Prooc.sadd, Prooc.ssub, Prooc.copyIn, Prooc.copyOwn, Prooc.bytesOf, Prooc.fill, Prooc.Bytes.read, Prooc.Bytes.sub, Prooc.Bytes.ofArray, Prooc.span, Prooc.outside, Prooc.pick, Prooc.Bytes.size_toNat, Prooc.Bytes.size_eq, BitVec.lt_def, BitVec.le_def, Prooc.copied, Prooc.filled, Prooc.copiedOwn] <;> (try split) <;> (try split at *) <;> grind
+
 end Laws
 
 end PodRack

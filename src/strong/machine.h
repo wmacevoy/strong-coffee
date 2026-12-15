@@ -85,6 +85,23 @@ public:
   /* Water poured in; what does not fit runs over (the tank's own rule). */
   void fill( uint32_t ml ) noexcept { tank.fill( ml ); }
 
+  /* A machine saved, to go on elsewhere: what getBalance, podsIn (0 to 3), getLevel and getChange
+     give back. Taken as this machine's state if every part and the machine's own rule keep it;
+     each is asked first, so a forged save is refused and nothing changes. */
+  bool restore( uint32_t balance, uint32_t p0, uint32_t p1, uint32_t p2, uint32_t p3, uint32_t level, uint32_t owed ) noexcept
+  {
+    if ( !credit.fits( balance ) ) return false;
+    if ( !rack.fits( p0, p1, p2, p3 ) ) return false;
+    if ( !tank.fits( level ) ) return false;
+    if ( owed > OWED - balance ) return false;
+    credit.restore( balance );
+    rack.restore( p0, p1, p2, p3 );
+    tank.restore( level );
+    change = owed;
+    return true;
+  }
+
+  uint32_t getChange() const noexcept { return change; }
   uint32_t getBalance() const noexcept { return credit.getBalance(); }
   uint32_t podsIn( uint32_t slot ) const noexcept { return rack.podsIn( slot ); }
   uint32_t getLevel() const noexcept { return tank.getLevel(); }

@@ -51,10 +51,22 @@ theorem refund_inv : ∀ (me : Credit) (me' : Credit) (r : BitVec 32),
     Inv me → Credit.refund me = some (me', r) → Inv me' := by
   intro me me' r _ h; simp [Credit.refund] at h; rw [← h.1]; simp [Inv]
 
+theorem fits_safe : ∀ (me : Credit) (b : BitVec 32), Credit.Inv me → (Credit.fits me b).isSome := by
+  intros; simp_all [Credit.Inv, Credit.raw, Credit.new, Credit.insert, Credit.getBalance, Credit.pay, Credit.refund, Credit.fits, Credit.restore, Prooc.get, Prooc.set, Prooc.shl, Prooc.shr, Prooc.div, Prooc.mod, Prooc.sadd, Prooc.ssub, Prooc.copyIn, Prooc.copyOwn, Prooc.bytesOf, Prooc.fill, Prooc.Bytes.read, Prooc.Bytes.sub, Prooc.Bytes.ofArray, Prooc.span, Prooc.outside, Prooc.pick, Prooc.Bytes.size_toNat, Prooc.Bytes.size_eq, BitVec.lt_def, BitVec.le_def] <;> (try split) <;> (try split at *) <;> grind
+
+theorem fits_same : ∀ (me : Credit) (b : BitVec 32) (me' : Credit) (r : BitVec 8), Credit.fits me b = some (me', r) → me' = me := by
+  intros; simp_all [Credit.Inv, Credit.raw, Credit.new, Credit.insert, Credit.getBalance, Credit.pay, Credit.refund, Credit.fits, Credit.restore, Prooc.get, Prooc.set, Prooc.shl, Prooc.shr, Prooc.div, Prooc.mod, Prooc.sadd, Prooc.ssub, Prooc.copyIn, Prooc.copyOwn, Prooc.bytesOf, Prooc.fill, Prooc.Bytes.read, Prooc.Bytes.sub, Prooc.Bytes.ofArray, Prooc.span, Prooc.outside, Prooc.pick, Prooc.Bytes.size_toNat, Prooc.Bytes.size_eq, BitVec.lt_def, BitVec.le_def, Prooc.copied, Prooc.filled, Prooc.copiedOwn] <;> (try split) <;> (try split at *) <;> grind
+
+theorem restore_safe : ∀ (me : Credit) (b : BitVec 32), Credit.Inv me → (Credit.restore me b).isSome := by
+  intros; simp_all [Credit.Inv, Credit.raw, Credit.new, Credit.insert, Credit.getBalance, Credit.pay, Credit.refund, Credit.fits, Credit.restore, Prooc.get, Prooc.set, Prooc.shl, Prooc.shr, Prooc.div, Prooc.mod, Prooc.sadd, Prooc.ssub, Prooc.copyIn, Prooc.copyOwn, Prooc.bytesOf, Prooc.fill, Prooc.Bytes.read, Prooc.Bytes.sub, Prooc.Bytes.ofArray, Prooc.span, Prooc.outside, Prooc.pick, Prooc.Bytes.size_toNat, Prooc.Bytes.size_eq, BitVec.lt_def, BitVec.le_def] <;> (try split) <;> (try split at *) <;> grind
+
+theorem restore_inv : ∀ (me : Credit) (b : BitVec 32) (me' : Credit) (r : BitVec 8), Credit.Inv me → Credit.restore me b = some (me', r) → Credit.Inv me' := by
+  intros; simp_all [Credit.Inv, Credit.raw, Credit.new, Credit.insert, Credit.getBalance, Credit.pay, Credit.refund, Credit.fits, Credit.restore, Prooc.get, Prooc.set, Prooc.shl, Prooc.shr, Prooc.div, Prooc.mod, Prooc.sadd, Prooc.ssub, Prooc.copyIn, Prooc.copyOwn, Prooc.bytesOf, Prooc.fill, Prooc.Bytes.read, Prooc.Bytes.sub, Prooc.Bytes.ofArray, Prooc.span, Prooc.outside, Prooc.pick, Prooc.Bytes.size_toNat, Prooc.Bytes.size_eq, BitVec.lt_def, BitVec.le_def, Prooc.copied, Prooc.filled, Prooc.copiedOwn] <;> (try split) <;> (try split at *) <;> grind
+
 /-- Everything owed. -/
 theorem owed : Credit.Owed :=
   { new_safe, new_inv, insert_safe, insert_inv, getBalance_safe,
-    getBalance_same, pay_safe, pay_inv, refund_safe, refund_inv }
+    getBalance_same, pay_safe, pay_inv, refund_safe, refund_inv, fits_safe, fits_same, restore_safe, restore_inv }
 
 end Proof
 
@@ -107,6 +119,26 @@ theorem pay (c : Credit) (price b : BitVec 32) : Inv c → Credit.getBalance c =
 theorem refund (c : Credit) : Inv c →
     ∃ c' r, Credit.refund c = some (c', r) ∧ Inv c' ∧ Credit.getBalance c' = some (c', 0#32) := by
   intro _; simp [Credit.refund, Credit.getBalance, Inv]
+
+
+/-- A balance is asked of before it is restored: asking changes nothing. -/
+theorem fits (c : Credit) (b : BitVec 32) : ∃ x, Credit.fits c b = some (c, x) := by
+  intros; simp_all [Credit.Inv, Credit.raw, Credit.new, Credit.insert, Credit.getBalance, Credit.pay, Credit.refund, Credit.fits, Credit.restore, Prooc.get, Prooc.set, Prooc.shl, Prooc.shr, Prooc.div, Prooc.mod, Prooc.sadd, Prooc.ssub, Prooc.copyIn, Prooc.copyOwn, Prooc.bytesOf, Prooc.fill, Prooc.Bytes.read, Prooc.Bytes.sub, Prooc.Bytes.ofArray, Prooc.span, Prooc.outside, Prooc.pick, Prooc.Bytes.size_toNat, Prooc.Bytes.size_eq, BitVec.lt_def, BitVec.le_def, Prooc.copied, Prooc.filled, Prooc.copiedOwn] <;> (try split) <;> (try split at *) <;> grind
+
+/-- A balance that fits is restored: the credit keeps its rule and holds that balance. -/
+theorem restore (c : Credit) (b : BitVec 32) (x : BitVec 8) : Inv c → Credit.fits c b = some (c, x) → x ≠ 0#8 →
+    ∃ c' y, Credit.restore c b = some (c', y) ∧ Inv c' ∧ Credit.getBalance c' = some (c', b) := by
+  intros; simp_all [Credit.Inv, Credit.raw, Credit.new, Credit.insert, Credit.getBalance, Credit.pay, Credit.refund, Credit.fits, Credit.restore, Prooc.get, Prooc.set, Prooc.shl, Prooc.shr, Prooc.div, Prooc.mod, Prooc.sadd, Prooc.ssub, Prooc.copyIn, Prooc.copyOwn, Prooc.bytesOf, Prooc.fill, Prooc.Bytes.read, Prooc.Bytes.sub, Prooc.Bytes.ofArray, Prooc.span, Prooc.outside, Prooc.pick, Prooc.Bytes.size_toNat, Prooc.Bytes.size_eq, BitVec.lt_def, BitVec.le_def, Prooc.copied, Prooc.filled, Prooc.copiedOwn] <;> (try split) <;> (try split at *) <;> grind
+
+/-- Every saved balance fits: what getBalance gives of a credit that keeps its rule, any credit takes. -/
+theorem fits_saved (c d : Credit) (b : BitVec 32) : Inv c → Credit.getBalance c = some (c, b) →
+    ∃ x, Credit.fits d b = some (d, x) ∧ x ≠ 0#8 := by
+  intros; simp_all [Credit.Inv, Credit.raw, Credit.new, Credit.insert, Credit.getBalance, Credit.pay, Credit.refund, Credit.fits, Credit.restore, Prooc.get, Prooc.set, Prooc.shl, Prooc.shr, Prooc.div, Prooc.mod, Prooc.sadd, Prooc.ssub, Prooc.copyIn, Prooc.copyOwn, Prooc.bytesOf, Prooc.fill, Prooc.Bytes.read, Prooc.Bytes.sub, Prooc.Bytes.ofArray, Prooc.span, Prooc.outside, Prooc.pick, Prooc.Bytes.size_toNat, Prooc.Bytes.size_eq, BitVec.lt_def, BitVec.le_def, Prooc.copied, Prooc.filled, Prooc.copiedOwn] <;> (try split) <;> (try split at *) <;> grind
+
+
+/-- What fits is said in numbers: a balance of at most 10.00. -/
+theorem fits_is (c : Credit) (b : BitVec 32) : Credit.fits c b = some (c, if b ≤ 1000#32 then 1#8 else 0#8) := by
+  intros; simp_all [Credit.Inv, Credit.raw, Credit.new, Credit.insert, Credit.getBalance, Credit.pay, Credit.refund, Credit.fits, Credit.restore, Prooc.get, Prooc.set, Prooc.shl, Prooc.shr, Prooc.div, Prooc.mod, Prooc.sadd, Prooc.ssub, Prooc.copyIn, Prooc.copyOwn, Prooc.bytesOf, Prooc.fill, Prooc.Bytes.read, Prooc.Bytes.sub, Prooc.Bytes.ofArray, Prooc.span, Prooc.outside, Prooc.pick, Prooc.Bytes.size_toNat, Prooc.Bytes.size_eq, BitVec.lt_def, BitVec.le_def, Prooc.copied, Prooc.filled, Prooc.copiedOwn] <;> (try split) <;> (try split at *) <;> grind
 
 end Laws
 

@@ -31,6 +31,18 @@ public:
     return true;
   }
 
+  /* Whether a saved level keeps the rule: asked before a restore, which changes nothing. */
+  bool fits( uint32_t ml ) const noexcept { return ml <= 2000; }
+
+  /* A saved level taken as the level, if it keeps the rule. A forged one is refused, and nothing
+     changes. */
+  bool restore( uint32_t ml ) noexcept
+  {
+    if ( ml > 2000 ) return false;
+    level = ml;
+    return true;
+  }
+
   /* It never holds more than 2000 ml. */
   bool invariant() const { return level <= 2000; }
 

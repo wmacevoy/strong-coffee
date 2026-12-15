@@ -43,6 +43,18 @@ public:
     return all;
   }
 
+  /* Whether a saved balance keeps the rule: asked before a restore, which changes nothing. */
+  bool fits( uint32_t b ) const noexcept { return b <= 1000; }
+
+  /* A saved balance taken as the balance, if it keeps the rule. A forged one is refused, and
+     nothing changes. */
+  bool restore( uint32_t b ) noexcept
+  {
+    if ( b > 1000 ) return false;
+    balance = b;
+    return true;
+  }
+
   /* It never holds more than the machine takes. */
   bool invariant() const { return balance <= 1000; }
 
