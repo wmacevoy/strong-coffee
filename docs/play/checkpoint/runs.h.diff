@@ -1,0 +1,9 @@
+65c65,68
+< static const int PROOC_STEPS = 4;
+---
+> #ifndef PLAY_STEPS
+> #define PLAY_STEPS 4
+> #endif
+> static const int PROOC_STEPS = PLAY_STEPS;
+286a290
+>         handed.push_back( Strong::pub( 1 ) );

@@ -1,0 +1,6 @@
+design: holds: 6 claims run, 21154086 HOLDS held
+nosalt: FALSE: false when run at small bounds: HOLDS( w.a().checkpointed() <= w.a().logged() ), line 63
+norestart: holds: 6 claims run, 21154086 HOLDS held
+logger: FALSE: false when run at small bounds: HOLDS( w.a().checkpointed() <= w.a().logged() ), line 63
+torn: FALSE: false when run at small bounds: HOLDS( has( w.seen(), w.b().mounted() ) || w.b().mounted() == Strong::pub( 0 ) ), line 28
+forget: FALSE: false when run at small bounds: HOLDS( y.seq() >= w.b().seq() ), line 54

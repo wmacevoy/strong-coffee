@@ -1,0 +1,8 @@
+# red/logger and red/nosalt, with the claims file less "no record is checkpointed twice" (and before
+# the two-step copy of the second half was added): the guess alone, run small at 4, 5 and 6 steps.
+logger guess-only steps=4: 4 claims run, 90132 HOLDS held
+logger guess-only steps=5: 4 claims run, 999692 HOLDS held
+logger guess-only steps=6: 4 claims run, 11106118 HOLDS held
+nosalt guess-only steps=4: 4 claims run, 90132 HOLDS held
+nosalt guess-only steps=5: 4 claims run, 999692 HOLDS held
+nosalt guess-only steps=6: 4 claims run, 11106118 HOLDS held
