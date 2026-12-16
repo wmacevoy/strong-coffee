@@ -1,0 +1,16 @@
+STEPS=4:
+design: holds: 7 claims run, 1642550 HOLDS held
+origin-ram: holds: 7 claims run, 1642550 HOLDS held
+serve-till-ack: FALSE: false when run at small bounds: HOLDS( !( w.a().owner() == 1 && y.owner() == 1 ) ), line 46
+remote-ram: holds: 7 claims run, 1642550 HOLDS held
+stale-read: FALSE: false when run at small bounds: HOLDS( y.answered() == 0 || y.read_version() >= w.a().version() ), line 83
+req-ram: FALSE: false when run at small bounds: HOLDS( y.answered() == 0 || y.read_version() >= w.a().version() ), line 83
+
+Deeper, run one by one (STEPS=5, then 6; 6 steps of the design is ~1.5 min and under 3.5 GB):
+STEPS=5: design: holds: 7 claims run, 27619036 HOLDS held
+STEPS=5: origin-ram: FALSE: false when run at small bounds: HOLDS( !( w.a().owner() && y.owner() ) ), line 46
+STEPS=5: remote-ram: holds: 7 claims run, 27619036 HOLDS held
+STEPS=5: replies-ram: FALSE: false when run at small bounds: HOLDS( !w.knows( Strong::key() ) ), line 21
+STEPS=6: remote-ram: FALSE: false when run at small bounds: HOLDS( y.version() >= w.b().version() ), line 68
+STEPS=6: design: holds: 7 claims run, 478186602 HOLDS held
+(the STEPS=5 origin-ram line is from before owner() returned a number in place of a bool, when the claim read `w.a().owner()`, not `== 1`; the STEPS=6 lines were run again on the code as committed, the same)
