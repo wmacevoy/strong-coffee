@@ -53,9 +53,12 @@ checkout) runs the design and every red case; `check.out` is its output.
 Proving, with strong-domains main's prover (`course/prove.sh Logger_Mirror` from a copy in a
 scratch worktree; strong-domains was not changed), 2 GB cap: **Logger PROVED, 10 statements**, after
 one change: the draft left `receive_inv`, because the invariant did not say `lseq <= seq` (a log
-following a checkpoint not yet made would have been folded later). Mirror: the draft closed all
-but `receive_inv`, handed to one Haiku agent (result below). The claims of the exchange, an
-induction over `Network.Reach`, were not reached in the hour.
+following a checkpoint not yet made would have been folded later). Logger's draft then closed
+everything (no proof file kept: the draft is the proof). **Mirror PROVED, 10 statements**: the draft
+closed all but `receive_inv`, which one Haiku agent proved (`checkpoint/Mirror.proof.lean`: split
+every branch, `simp_all`, `grind`, `bv_omega`). **The claims of the exchange: the draft left 7 of
+8** (all but `sent`: `accepts` and the six claims), each an induction over `Network.Reach`; not
+tried in the hour.
 
 ## What surprised me
 
