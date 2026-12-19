@@ -60,6 +60,47 @@ every `Tx` and `Rx` that keep those laws, and never unfolds their code.
 So three of the four trusts became owner properties, proved; the fourth (no copy) is refused, as
 the parts rule says, though by the subset's gaps.
 
+### Haiku as the measure
+
+The six `Link` statements and the six claims proofs above (five `Link` claims, `Rx`'s
+`it_takes_one_then_two`) were written by hand. So each was given again, 2026-12-19, to its own Haiku
+agent: the draft's brief, the statement with `sorry -- LEFT`, the other statements as the draft
+leaves them, none of the hand proofs or their shared lemmas (`made`, `delivered`, `delivered_taken`,
+`replied`, `tx_run`, `rx_run`), 12 runs of `check.sh`, Lean capped at 2 GB. Every closed proof was
+run again here: no error, and no `sorryAx` among its axioms.
+
+| Statement | Haiku | Runs | Lemmas it added |
+| --------- | ----- | ---- | --------------- |
+| `Link` `new_safe` | closed | 1 | none |
+| `Link` `new_inv` | closed | 1 | none |
+| `Link` `deliver_safe` | closed | 3 | none |
+| `Link` `deliver_inv` | **not closed** | 12 | none; the last run fails at `bv_omega` in the branch that adds 1 to `taken` |
+| `Link` `reply_safe` | closed | 3 | none |
+| `Link` `reply_inv` | closed | 6 | none |
+| `Rx` `it_takes_one_then_two` | closed | 2 | none |
+| `a_new_link_replies_nothing` | closed | 2 | none |
+| `one_reply_to_each_datagram_taken` | closed | 4 | none |
+| `two_replies_two_nonces` | closed | 2 | `deliver_value`, `reply_step` |
+| `a_nonce_never_comes_twice` | closed | 9 | `deliver_ret` (0 or 1), `reply_step` |
+| `the_slot_is_read_only_when_taken_in_this_call` | closed | 2 | `at_slot`, `deliver_shape` |
+
+Eleven of twelve closed. The proofs are kept in `/var/tmp/owner-haiku`, outside this repository.
+
+**The refactor signal, `deliver_inv`.** The invariant ties a value seen through a part's law
+(`tx.sent()`) to the owner's own field (`taken`). `deliver` never touches `tx`. Yet its model runs
+four binds through the parts (copy, `got`, `take`, `got`) to three exits. The proof must therefore
+carry `tx`'s getters across every bind, and hold the guard `taken != LAST` until the `+ 1` at the
+end. Haiku lost that guard after a `simp_all`. The hand proof is 40 lines of exactly this
+bookkeeping. Two changes would make the statement short:
+
+- In the prover, and recommended: a frame law at the owner, saying a method that assigns no
+  field of part `P` leaves `P` as it was. The `tx` half of the invariant then holds by one rewrite,
+  leaving `sent <= taken -> sent <= taken + 1` under the guard. This is item 4 below, at the
+  owner's own method rather than a part's.
+- In the code: keep the guard beside the increment, for example
+  `if ( rx.got() != before && taken < LAST )`, so that no fact has to be carried from the early
+  return to the end.
+
 ## What could not be said, and what the prover would need
 
 Each was met here, run, and is a finding; none was worked round in the prover.
